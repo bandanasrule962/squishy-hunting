@@ -53,7 +53,7 @@ export function start(app, id = 'corner') {
     const coins = save.coins();
     if (!toys.length) {
       app.say('All sold! Play games to bring more.');
-      return app.button('Earn coins', 'coin', 'glow', () => app.go('menu'));
+      return app.button('Earn coins', 'coin', 'glow', () => app.earnMore());
     }
     if (bought) {
       app.say('It’s yours!');
@@ -66,7 +66,7 @@ export function start(app, id = 'corner') {
     const cost = price(chosen);
     if (coins < cost) {
       app.say(`${chosen.design.name} costs ${cost}. You need ${cost - coins} more!`);
-      return app.button('Earn coins', 'coin', 'quiet', () => app.go('menu'));
+      return app.button('Earn coins', 'coin', 'quiet', () => app.earnMore());
     }
     app.say(`${chosen.design.name}: soft and slow? Then it’s real!`);
     app.button(`Buy for ${cost}`, 'coin', 'glow', buy);

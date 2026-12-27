@@ -17,8 +17,11 @@ import * as wash from './games/wash.js';
 import * as store from './games/store.js';
 import * as home from './games/home.js';
 import * as book from './games/book.js';
+import * as cityMap from './games/city.js';
+import * as me from './games/me.js';
+import * as arcade from './games/arcade.js';
 
-const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book };
+const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book, city: cityMap, me, arcade };
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d');
@@ -28,6 +31,7 @@ const bits = new Bits(look);
 
 let scene = null;
 let here = '';
+let outside = 'menu'; // where the top-left button takes you: the menu or the city
 let ratio = 1;
 let sharpest = 2; // drops if this device can't keep up
 const fingers = new Set();
@@ -39,7 +43,34 @@ const app = {
   look, bits, sound, save,
   go: (name, detail) => go(name, detail),
   showCoins: () => showCoins(),
-  storeOpen: (id) => id === 'corner',
+  relayout: () => layout(),
+  earnMore: () => go(outside === 'city' ? 'arcade' : 'menu'),
+
+  // Picks or takes a photo. It's only ever read here on the iPad, never sent anywhere.
+  pickPhoto(done) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      const from = here;
+      const address = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        await new Promise((yes, no) => { image.onload = yes; image.onerror = no; image.src = address; });
+        // Big photos are shrunk straight away, so the iPad doesn't slow down.
+        const k = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(image.naturalWidth * k));
+        c.height = Math.max(1, Math.round(image.naturalHeight * k));
+        c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+        if (here === from) done(c);
+      } catch { app.say('That picture won’t open. Try another!'); }
+      URL.revokeObjectURL(address);
+    };
+    input.click();
+  },
 
   say(text) { if ($('hint').textContent !== text) $('hint').textContent = text; },
 
@@ -57,11 +88,12 @@ const app = {
     b.className = `big ${style || ''}`;
   },
 
-  // A row of things to pick from. Each is { id, label, icon } or { id, label, color }.
+  // Things to pick from. Each is { id, label, icon } or { id, label, color }.
+  // Add newRow: true to start another row.
   tools(list, chosen, pickOne) {
     const row = $('tools');
     row.hidden = !list?.length;
-    row.replaceChildren(...(list || []).map((t) => {
+    row.replaceChildren(...(list || []).flatMap((t) => {
       const b = document.createElement('button');
       b.className = t.color ? 'tool paint' : 'tool';
       b.dataset.id = t.id;
@@ -74,7 +106,10 @@ const app = {
         sound.tap();
         pickOne(t.id);
       };
-      return b;
+      if (!t.newRow) return b;
+      const gap = document.createElement('i');
+      gap.className = 'new-row';
+      return [gap, b];
     }));
   },
   markTool(id, on, name = 'aria-pressed') { $('tools').querySelector(`[data-id="${id}"]`)?.setAttribute(name, String(on)); },
@@ -120,6 +155,7 @@ function go(name, detail) {
   letGoOfEverything();
   scene?.stop?.();
   here = name;
+  if (name === 'menu' || name === 'city') outside = name;
   bits.list = [];
   app.button(null);
   app.tools(null);
@@ -129,6 +165,10 @@ function go(name, detail) {
   $('menu').hidden = name !== 'menu';
   $('tray').hidden = !playing;
   $('home').hidden = !playing;
+  const back = name === 'city' ? 'menu' : outside;
+  $('home').innerHTML = icons[back];
+  $('home').setAttribute('aria-label', back === 'city' ? 'Back to the city' : 'Menu');
+  $('home').onclick = () => { sound.unlock(); sound.tap(); go(back); };
   $('coins').hidden = name === 'title';
   measure();
   scene = screens[name].start(app, detail);
@@ -158,9 +198,11 @@ const showCoins = () => { $('coin-count').textContent = save.coins(); };
 
 // Places first, then the games that earn coins.
 const places = [
+  { id: 'city', name: 'The city', color: '#c4ec95' },
   { id: 'store', name: 'The store', color: '#ffc6d4' },
   { id: 'home', name: 'My home', color: '#ffe9a8', icon: 'house' },
   { id: 'book', name: 'My book', color: '#d6f1ff' },
+  { id: 'me', name: 'My look', color: '#e6dcff', icon: 'person' },
 ];
 
 const tiles = (list) => list.map((g) => {
@@ -182,9 +224,8 @@ for (const [title, list] of [['Places', places], ['Earn coins', games]]) {
   row.append(...tiles(list));
   $('menu').append(h, row);
 }
-$('home').innerHTML = icons.menu;
-$('home').onclick = () => { sound.unlock(); sound.tap(); go('menu'); };
-$('play').onclick = () => { sound.unlock(); sound.tap(); go('menu'); };
+// The first time you play, you make yourself. After that, you start in the city.
+$('play').onclick = () => { sound.unlock(); sound.tap(); go(save.hasAvatar() ? 'city' : 'me'); };
 
 function showMute() {
   $('mute').setAttribute('aria-pressed', String(sound.isMuted()));

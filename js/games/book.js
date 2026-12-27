@@ -72,7 +72,7 @@ export function start(app) {
       if (!c) return;
       app.sound.tap();
       const best = [...stores].sort((a, b) => (c.design.rarity === 'rare' ? b.rareChance - a.rareChance : a.rareChance - b.rareChance))[0];
-      if (c.got) { c.s.cheer = 1.4; app.say(`${c.design.name} is ${rarities[c.design.rarity].name.toLowerCase()}. You’ve got it!`); } else app.say(`${c.design.name}: look in ${app.storeOpen(best.id) ? best.name : stores[0].name}!`);
+      if (c.got) { c.s.cheer = 1.4; app.say(`${c.design.name} is ${rarities[c.design.rarity].name.toLowerCase()}. You’ve got it!`); } else app.say(`${c.design.name}: look in ${best.name}!`);
     },
     test: { cards },
   };

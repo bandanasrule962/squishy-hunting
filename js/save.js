@@ -3,6 +3,8 @@
 // Coins are kept as running totals per iPad ("in" and "out"), not as one number.
 // That way two iPads can be joined together later without losing anything.
 
+import { plainAvatar } from './avatar.js';
+
 export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 // Add ?save=test to the address to play with a separate save.
@@ -10,6 +12,7 @@ const slot = new URLSearchParams(location.search).get('save') || 'current';
 
 let db = null;
 let state = null;
+let face = null; // your photo, if you use one
 
 const wrap = (request) => new Promise((yes, no) => {
   request.onsuccess = () => yes(request.result);
@@ -22,7 +25,7 @@ function open() {
   return wrap(request);
 }
 
-const fresh = () => ({ id: slot, version: 1, player: newId(), device: newId(), coins: {}, plays: {}, owned: [], stock: {} });
+const fresh = () => ({ id: slot, version: 1, player: newId(), device: newId(), coins: {}, plays: {}, owned: [], stock: {}, avatar: null, spot: null });
 
 export async function load() {
   state = fresh();
@@ -31,6 +34,8 @@ export async function load() {
     const old = await wrap(db.transaction('saves').objectStore('saves').get(slot));
     if (old) state = { ...state, ...old };
     else write();
+    // The photo opens in its own time, so the game never waits for it.
+    wrap(db.transaction('saves').objectStore('saves').get(faceKey)).then((kept) => { if (kept) openPicture(kept.picture); }, () => {});
     navigator.storage?.persist?.();
   } catch { db = null; /* private browsing: play on without saving */ }
 }
@@ -38,6 +43,39 @@ export async function load() {
 function write() {
   if (!db) return;
   try { db.transaction('saves', 'readwrite').objectStore('saves').put(state); } catch { /* try again next time */ }
+}
+
+// ---- you ----
+// Your photo has its own record and is never part of the rest of the save.
+// That way it can't go online by accident when iPads start sharing progress.
+
+const faceKey = `${slot}-face`;
+
+function openPicture(src) {
+  const image = new Image();
+  image.onload = () => { face ||= image; };
+  image.src = src;
+}
+
+export const photo = () => face;
+export function setPhoto(canvas) {
+  face = canvas;
+  if (!db) return;
+  try { db.transaction('saves', 'readwrite').objectStore('saves').put({ id: faceKey, picture: canvas.toDataURL('image/jpeg', 0.88) }); } catch { /* play on */ }
+}
+
+export const hasAvatar = () => Boolean(state.avatar);
+export const avatar = () => ({ ...plainAvatar, ...state.avatar });
+export function setAvatar(me) {
+  state.avatar = { ...me };
+  write();
+}
+
+// Where you and your car are in the city.
+export const spot = () => state.spot;
+export function setSpot(where) {
+  state.spot = where;
+  write();
 }
 
 export function coins() {
