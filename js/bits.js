@@ -82,6 +82,9 @@ export class Bits {
       } else if (b.kind === 'drop') {
         ctx.arc(0, 0, 1, 0, 7);
         ctx.fill();
+      } else if (b.kind === 'fluff') {
+        const lumps = [[0, 0, 0.8], [0.6, 0.15, 0.5], [-0.5, 0.3, 0.55], [0.1, -0.55, 0.5]];
+        for (const [color, extra] of [['#2b2140', 0.22], [b.color, 0]]) { ctx.fillStyle = color; for (const [x, y, r] of lumps) { ctx.beginPath(); ctx.arc(x, y, r + extra, 0, 7); ctx.fill(); } }
       } else if (b.kind === 'bubble') {
         ctx.arc(0, 0, 1, 0, 7);
         ctx.fillStyle = 'rgba(255,255,255,.6)';

@@ -23,8 +23,9 @@ import * as arcade from './games/arcade.js';
 import * as trade from './games/trade.js';
 import * as factory from './games/factory.js';
 import * as who from './games/who.js';
+import * as room from './games/room.js';
 
-const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book, city: cityMap, me, arcade, trade, factory, who };
+const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book, city: cityMap, me, arcade, trade, factory, who, room };
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d');
@@ -222,6 +223,7 @@ const showCoins = () => { $('coin-count').textContent = save.coins(); };
 const places = [
   { id: 'city', name: 'The city', color: '#c4ec95' },
   { id: 'store', name: 'The store', color: '#ffc6d4' },
+  { id: 'room', name: 'Squish Room', color: '#ffc4dc' },
   { id: 'factory', name: 'Squishy Factory', color: '#ffd9b0' },
   { id: 'home', name: 'My home', color: '#ffe9a8', icon: 'house' },
   { id: 'book', name: 'My book', color: '#d6f1ff' },

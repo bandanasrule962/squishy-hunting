@@ -71,7 +71,7 @@ export function start(app, id = 'reginald') {
         app.say(`You need ${short} more ${short === 1 ? 'coin' : 'coins'}!`);
         return app.button('Earn coins', 'coin', 'quiet', () => app.earnMore());
       }
-      app.say(theirs.squeezed ? 'Soft and slow? Then shake on it!' : 'Squeeze theirs before you swap!');
+      app.say(theirs.squeezed ? 'Soft and squishy? Then shake on it!' : 'Squeeze theirs before you swap!');
       return app.button(extra ? `Deal! Pay ${extra}` : 'Deal!', 'done', 'glow', deal);
     }
     const wary = offer.waryUntil > save.gamesPlayed();
@@ -235,7 +235,7 @@ export function start(app, id = 'reginald') {
     },
     down(finger, x, y) {
       const s = hands.down(finger, x, y);
-      if (s && s === theirs && mode === 'agreed' && extra <= save.coins()) app.say('Soft and slow? Then shake on it!');
+      if (s && s === theirs && mode === 'agreed' && extra <= save.coins()) app.say('Soft and squishy? Then shake on it!');
     },
     move: (finger, x, y) => hands.move(finger, x, y),
     up: (finger) => hands.up(finger),

@@ -1,6 +1,6 @@
 // Keeps a copy of the game on the iPad, so it works without Wi-Fi.
 // The version and the file list are filled in by tools/stamp.py. Don't edit them by hand.
-const VERSION = 'e1458e749f9d';
+const VERSION = '0f2c9368db5e';
 const FILES = [
   './',
   'index.html',
@@ -13,10 +13,12 @@ const FILES = [
   'js/data/city.js',
   'js/data/games.js',
   'js/data/squishies.js',
+  'js/data/squishing.js',
   'js/data/stores.js',
   'js/data/textures.js',
   'js/data/traders.js',
   'js/designs.js',
+  'js/dough.js',
   'js/faces.js',
   'js/games/arcade.js',
   'js/games/book.js',
@@ -28,6 +30,7 @@ const FILES = [
   'js/games/memory.js',
   'js/games/menu.js',
   'js/games/paint.js',
+  'js/games/room.js',
   'js/games/squeeze.js',
   'js/games/store.js',
   'js/games/title.js',

@@ -8,7 +8,7 @@ import { pick, clamp } from '../util.js';
 
 const paints = ['#ff6b7f', '#ff9b3d', '#ffd84d', '#8edb6e', '#54c5b0', '#6fb8ff', '#a986ff', '#ff9ed0', '#c98a5b', '#b9b4c6', '#ffffff'];
 const pens = ['#2b2140', '#e8304f', '#ff8a1f', '#ffc800', '#37a84a', '#2f7fff', '#8a4fd0', '#8a5a3c'];
-const feels = [['gooey', 'Gooey', 'drip'], ['foam', 'Foamy', 'cube'], ['marshmallow', 'Puffy', 'cloud']];
+const feels = [['gooey', 'Gooey', 'drip'], ['foam', 'Foamy', 'cube'], ['marshmallow', 'Puffy', 'cloud'], ['jelly', 'Jiggly', 'wink'], ['gummy', 'Stretchy', 'stretch']];
 const sillyNames = ['Squidge', 'Wobbles', 'Pudding', 'Boop', 'Mr Squish', 'Bubbles', 'Noodle', 'Jellybean', 'Puffin', 'Sir Squeezy', 'Biscuit', 'Zoomy', 'Splodge', 'Button', 'Tater Tot', 'Fluffy McSquash'];
 
 export function start(app) {

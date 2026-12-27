@@ -9,11 +9,16 @@ import { drawEyes, drawMouth } from './faces.js';
 import { shade, alpha, mix } from './colors.js';
 import { shapesOf, skinBox } from './shapes.js';
 import { drawBent, GRID } from './warp.js';
+import { Dough, insideOf } from './dough.js';
+import { pressure, afterPop } from './data/squishing.js';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 const softLimit = (n, max) => max * Math.tanh(n / max);
-const DENT_SIZE = 0.42;
+const STEP = 1 / 120; // the dough inside moves in steady little steps
+const between = ([a, b]) => a + Math.random() * (b - a);
+
+const moved = [0, 0];
 
 export class Squishy {
   constructor(design, { fakeness = 0, round = 1, events = {} } = {}) {
@@ -49,6 +54,16 @@ export class Squishy {
     this.still = false; // true = hold still while being painted
     this.now = { sx: 1, sy: 1 }; // how squashed it is, worked out each frame
     this.bumps = [];
+    this.dough = null; // the stuff inside. It only wakes up when squeezed
+    this.owed = 0;
+    this.load = 0; // how much pressure is building up, from 0 to about 1
+    this.bulges = [];
+    this.canPop = false;
+    this.popAt = between(pressure.pop);
+    this.popped = null; // { t, x, y } just after a pop
+    this.plaster = null; // where the sticking plaster goes afterwards
+    // The Squish Room uses this to squash in other ways: { bend(x, y), load, collide, spots, twist, floating }
+    this.drive = null;
     this.skin = design.picture ? [design.picture] : null; // painted layers, or a drawing, that replace the built-in colours
     this.secret = 0; // how much of a secret pattern is showing, from the right water
     this.tail = null; // painted tail colour
@@ -67,23 +82,32 @@ export class Squishy {
 
   hits(px, py) {
     const u = this.toUnit(px, py);
-    return this.dropY === 0 && Math.abs(u.x) < 1.2 && u.y > -1.2 && u.y < 1.12;
+    const more = this.presses.size ? 0.45 : 0; // easier to add a second finger for a pinch
+    return this.dropY === 0 && Math.abs(u.x) < 1.2 + more && u.y > -1.2 - more && u.y < 1.12 + more * 0.3;
   }
 
-  // Which bit of the squishy is under the finger (roughly undoes the squash).
+  // Which bit of the squishy is under the finger. Guesses, sees how far off it is, and guesses again.
   toBody(u) {
-    const { sx, sy } = this.scale();
-    const h = clamp((1 - u.y) / 2 / sy, 0, 1.1);
-    return { x: (u.x - this.lean.x * Math.pow(h, 1.4)) / sx, y: 1 - (1 - u.y + this.lean.y * h) / sy };
+    let x = u.x, y = u.y;
+    for (let i = 0; i < 6; i++) {
+      const [X, Y] = this.deform(x, y);
+      x = clamp(x + (u.x - X) * 0.8, -1.5, 1.5);
+      y = clamp(y + (u.y - Y) * 0.8, -1.6, 1.2);
+    }
+    return { x, y };
   }
 
   // force below 1 is a gentle touch, like a brush.
   press(id, px, py, force = 1) {
+    if (this.popped) return void this.events.poke?.(this);
+    this.startFrame();
     const u = this.toUnit(px, py);
     const b = this.toBody(u);
-    this.presses.set(id, { x: u.x, y: u.y, x0: u.x, y0: u.y, h: clamp((1 - b.y) / 2, 0.3, 1), body: b, trail: b, t: 0, force });
+    const outside = this.presses.size > 0 && !insideOf(this.shapes.body, b.x, b.y);
+    this.presses.set(id, { x: u.x, y: u.y, x0: u.x, y0: u.y, h: clamp((1 - b.y) / 2, 0.3, 1), body: b, trail: b, t: 0, force, outside, grip: null });
     this.kick(0.12 * this.feel.wobble * force);
     this.deepest = 0;
+    if (force > 0.5) this.load = Math.min(this.limit(), this.load + pressure.tap / this.feel.strong);
     if (this.presses.size === 1) {
       this.emote = null;
       this.hush?.();
@@ -98,37 +122,43 @@ export class Squishy {
     if (!p) return;
     const u = this.toUnit(px, py);
     p.x = u.x; p.y = u.y;
+    if (p.outside) return;
+    // It sticks to your finger and stretches. Pull too far and it slips, then catches again.
+    const slip = p.force < 0.5 ? 0.3 : (this.presses.size > 1 ? 1.5 : 1.05) * (0.4 + 0.6 * Math.min(1, this.feel.give));
+    if (Math.hypot(p.x - p.x0, p.y - p.y0) < slip) return;
+    if (Math.hypot(p.body.x, p.body.y) < 1.3) this.dents.push({ ...p.body, depth: 0.55 * this.feel.give * p.force });
+    if (this.dents.length > 14) this.dents.shift();
     p.body = this.toBody(u);
-    const gone = Math.hypot(p.body.x - p.trail.x, p.body.y - p.trail.y);
-    if (gone > 0.2) {
-      if (Math.hypot(p.trail.x, p.trail.y) < 1.2) this.dents.push({ ...p.trail, depth: 0.55 * this.feel.give * p.force });
-      if (this.dents.length > 14) this.dents.shift();
-      p.trail = p.body;
-      this.events.smear?.(this);
-    }
+    p.x0 = u.x; p.y0 = u.y;
+    p.grip = null;
+    this.kick(0.08 * this.feel.wobble * p.force);
+    this.events.smear?.(this);
   }
 
   release(id) {
     const p = this.presses.get(id);
     if (!p) return;
     this.presses.delete(id);
-    this.dents.push({ ...p.body, depth: this.depthOf(p) });
+    if (!p.outside) this.dents.push({ ...p.body, depth: this.depthOf(p) });
     if (this.presses.size) return;
     this.sinceRelease = 0;
-    this.kick(-0.2 * this.feel.wobble * (0.4 + this.squash) - 0.12 * this.feel.fakeness);
+    this.kick(-0.24 * this.feel.wobble * (0.4 + this.squash + this.load * 0.5) - 0.12 * this.feel.fakeness);
     if (this.squash > 0.1) this.squeezed = true;
     this.events.release?.(this);
   }
 
   kick(amount) { this.wobV += amount * 2 * Math.PI * this.feel.hz; }
 
-  depthOf(p) { return p.force * this.feel.give * (0.55 + 0.45 * (1 - Math.exp(-p.t / this.feel.sink))); }
+  // Sinks in quickly at first, then keeps slowly giving way.
+  depthOf(p) { return p.force * this.feel.give * (0.5 + 0.5 * (1 - Math.exp(-p.t / this.feel.sink))) * (p.outside ? 0.35 : 1); }
 
   // ---- movement ----
 
   update(dt) {
     this.time += dt;
     this.updateDrop(dt);
+    if (this.popped) this.updatePopped(dt);
+    this.updatePressure(dt);
     const feel = this.feel;
     const held = this.presses.size > 0;
 
@@ -147,15 +177,13 @@ export class Squishy {
       this.deepest = Math.max(this.deepest, this.squash);
       const follow = 1 - Math.exp(-dt * 16);
       const reach = Math.min(1, feel.give);
-      this.lean.x += (softLimit(leanX, 0.7) * reach - this.lean.x) * follow;
-      this.lean.y += (softLimit(leanY, 0.6) * reach - this.lean.y) * follow;
+      this.lean.x += (softLimit(leanX * (this.presses.size > 1 ? 0.6 : 0.8), 0.6) * reach - this.lean.x) * follow;
+      this.lean.y += (softLimit(leanY * 0.7, 0.5) * reach - this.lean.y) * follow;
       this.lean.vx = this.lean.vy = 0;
     } else {
       const was = this.squash;
       this.sinceRelease += dt;
-      // Waits a moment, then slowly puffs up.
-      const rate = (3.4 / feel.rise) * (0.12 + 0.88 * smooth(this.sinceRelease / (feel.rise * 0.4)));
-      this.squash *= Math.exp(-dt * rate);
+      this.squash *= Math.exp(-dt * this.rising());
       if (was >= 0.05 && this.squash < 0.05 && this.deepest > 0.3 && !this.frozenFace) {
         this.content = 1;
         this.kick(-0.05 * feel.wobble);
@@ -176,7 +204,165 @@ export class Squishy {
     this.dents = this.dents.filter((d) => d.depth > 0.02);
     if (this.crinkle && (this.crinkle.t += dt) > 0.4 && !held) this.crinkle = null;
 
+    this.updateDough(dt);
     this.updateFace(dt, held);
+  }
+
+  // How fast it's puffing back up. It waits a moment first, then goes slowly.
+  rising() { return (3.4 / this.feel.rise) * (0.12 + 0.88 * smooth(this.sinceRelease / (this.feel.rise * 0.4))); }
+
+  // The stuff inside: runs only while it's being squeezed or settling down.
+  updateDough(dt) {
+    if (this.still || this.popped) { if (this.dough) this.dough.awake = false; return; }
+    const busy = this.presses.size > 0 || this.drive;
+    if (!busy && !this.dough?.awake) return;
+    this.dough ||= new Dough(this.shapes);
+    this.now = this.scale();
+    const goal = (x, y) => this.base(x, y);
+    if (!this.dough.awake) this.dough.wake(goal);
+    this.owed = Math.min(0.05, this.owed + dt);
+    while (this.owed >= STEP) {
+      this.owed -= STEP;
+      const fingers = [], many = this.presses.size > 1;
+      for (const p of this.presses.values()) {
+        if (p.outside) { fingers.push({ outside: true, x: p.x, y: p.y, r: 0.3 }); continue; }
+        p.grip ||= this.dough.gripAt(p.body.x, p.body.y);
+        // Some of a drag leans the whole squishy (see base), and the rest stretches the bit you're holding.
+        const reach = Math.min(1, this.feel.give) * Math.min(1, p.force * 1.4), share = many ? 1 : 0.62;
+        fingers.push({ grip: p.grip, hold: 0.45 * Math.min(1, p.force), dx: (p.x - p.x0) * reach * share, dy: (p.y - p.y0) * reach * share, depth: this.depthOf(p) * (many ? 0.35 : 0.85), x: p.body.x, y: p.body.y });
+      }
+      // Pinching fingers can't quite meet: there's always some squishy left between them.
+      for (const [i, a] of fingers.entries()) for (const b of fingers.slice(i + 1)) {
+        if (a.outside || b.outside) continue;
+        const ax = b.x + b.dx - a.x - a.dx, ay = b.y + b.dy - a.y - a.dy, far = Math.hypot(ax, ay), least = Math.min(0.78, Math.hypot(b.x - a.x, b.y - a.y));
+        if (far >= least) continue;
+        const k = (least - far) / 2 / (far || 1), [nx, ny] = far > 0.01 ? [ax * k, ay * k] : [least / 2, 0];
+        a.dx -= nx; a.dy -= ny; b.dx += nx; b.dy += ny;
+      }
+      this.dough.step(STEP, { goal, feel: this.feel, fingers, relax: this.presses.size || this.drive?.load > 0.02 ? 0 : this.rising(), collide: this.drive?.collide, floor: !this.drive?.floating });
+      this.events.squeezing?.(this, this.dough.speed);
+    }
+  }
+
+  // ---- pressure, bulges and popping ----
+
+  // How far the pressure can go. Only some places let squishies pop.
+  limit() { return this.canPop && !this.fake ? 9 : pressure.safe * (1 - 0.35 * this.feel.fakeness); }
+
+  updatePressure(dt) {
+    let fingers = 0;
+    for (const p of this.presses.values()) if (p.force > 0.5) fingers++;
+    if (this.popped) this.load = 0;
+    else if (this.drive) {
+      // However fast you yank it, there's always time to see the warning signs.
+      const more = (Math.min(this.limit(), this.drive.load) - this.load) * (1 - Math.exp(-dt * 12));
+      this.load += Math.min(more, dt * (this.load > pressure.filling ? pressure.warning : 2));
+    }
+    else if (fingers) this.load = Math.min(this.limit(), this.load + (dt * pressure.fingers[Math.min(3, fingers)] * (1 + this.pinched() * 0.8)) / (pressure.hold * this.feel.strong));
+    else this.load *= Math.exp((-dt * 2) / pressure.drain);
+
+    if (this.load >= this.popAt && this.canPop && !this.fake) return this.burst();
+
+    // The skin gives way wherever there's room, away from your fingers.
+    const spots = this.drive?.spots;
+    const wanted = this.load > pressure.secondBulge ? 2 : this.load > pressure.bulge ? 1 : 0;
+    if (spots) { if (!this.bulges.length && wanted) this.bulges = spots().map((b) => this.newBulge(b)); } else if (!this.drive && this.bulges.length < wanted) { const b = this.weakSpot(); if (b) this.bulges.push(this.newBulge(b)); }
+    for (const [i, b] of this.bulges.entries()) {
+      const from = i && !spots ? pressure.secondBulge : pressure.bulge;
+      const to = b.size * smooth((this.load - from) / 0.42) * (1 + 0.05 * Math.sin(this.time * 9 + i * 2) * this.load);
+      b.v += ((to - b.a) * 420 - b.v * 13) * dt; // a wobbly little balloon
+      b.a += b.v * dt;
+      b.fill += (smooth((this.load - pressure.filling - i * 0.08) / 0.32) - b.fill) * (1 - Math.exp(-dt * 9));
+    }
+    if (this.load < pressure.bulge) this.bulges = this.bulges.filter((b) => Math.abs(b.a) > 0.012 || Math.abs(b.v) > 0.05);
+    return undefined;
+  }
+
+  // How close together two or more fingers have been pinched (0 to 1).
+  pinched() {
+    const all = [...this.presses.values()];
+    if (all.length < 2) return 0;
+    const wide = (x, y) => Math.max(...all.map((a) => Math.max(...all.map((b) => Math.hypot(a[x] - b[x], a[y] - b[y])))));
+    return clamp(1 - wide('x', 'y') / Math.max(0.3, wide('x0', 'y0')), 0, 1);
+  }
+
+  newBulge(b) { return { size: 0.5, r: 0.36, ...b, a: 0, v: 0, fill: 0, skin: this.skinAt(b.x - b.nx * 0.12, b.y - b.ny * 0.12) }; }
+
+  // The best place on the edge for a bulge: clear of fingers, of other bulges and of the shelf.
+  weakSpot() {
+    const { body } = this.shapes, n = body.length;
+    let turn = 0;
+    for (let i = 0; i < n; i++) { const [ax, ay] = body[i], [bx, by] = body[(i + 1) % n]; turn += ax * by - bx * ay; }
+    let best = null, top = -Infinity;
+    for (let i = 0; i < n; i += 2) {
+      const [x, y] = body[i];
+      if (y > 0.62) continue;
+      const [ax, ay] = body[(i + n - 4) % n], [bx, by] = body[(i + 4) % n];
+      const long = Math.hypot(bx - ax, by - ay) || 1, way = turn > 0 ? 1 : -1;
+      const nx = (way * (by - ay)) / long, ny = (-way * (bx - ax)) / long;
+      let clear = 1.3;
+      for (const p of this.presses.values()) clear = Math.min(clear, Math.hypot(p.body.x - x, p.body.y - y));
+      for (const b of this.bulges) clear = Math.min(clear, Math.hypot(b.x - x, b.y - y) * 0.9);
+      // Corners make poor bulges, so look for a gentle stretch of edge.
+      const [cx, cy] = body[(i + n - 9) % n], [dx, dy] = body[(i + 9) % n];
+      const u = [x - cx, y - cy], v = [dx - x, dy - y], bend = 1 - (u[0] * v[0] + u[1] * v[1]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1);
+      const score = clear + Math.random() * 0.3 - Math.max(0, ny) * 0.4 - Math.min(1.5, bend) * 1.1;
+      if (score > top) { top = score; best = { x, y, nx, ny }; }
+    }
+    return best;
+  }
+
+  // The colour of the skin at a spot, for painted squishies and drawings too.
+  skinAt(x, y) {
+    if (!this.skin) return this.color('base');
+    let best = null;
+    try {
+      const g = this.skin[0].getContext('2d'), k = this.skin[0].width / skinBox.size;
+      const near = [[0, 0]];
+      for (const far of [0.08, 0.25, 0.5, 0.8]) for (let a = 0; a < 8; a++) near.push([far * Math.cos(a * 0.785), far * Math.sin(a * 0.785)]);
+      for (const [i, [ox, oy]] of near.entries()) {
+        if (best && i > 8 && best[0] > 330) break; // near enough, and not just a pencil line
+        const [r, gr, b, a] = g.getImageData(Math.round((x + ox - skinBox.x) * k), Math.round((y + oy - skinBox.y) * k), 1, 1).data;
+        if (a > 200 && r + gr + b < 755 && (!best || r + gr + b > best[0])) best = [r + gr + b, `#${[r, gr, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`];
+      }
+    } catch { /* white will do */ }
+    return best ? best[1] : '#ffffff';
+  }
+
+  burst() {
+    const spot = [...this.bulges].sort((a, b) => b.a - a.a)[0] || { x: 0, y: -0.4, nx: 0, ny: -1 };
+    this.popped = { t: 0, x: spot.x * 0.6, y: spot.y * 0.6, skin: spot.skin || this.skinAt(0, 0.3) };
+    this.presses.clear();
+    this.bulges = [];
+    this.dents = [];
+    this.load = 0;
+    this.squash = 0;
+    this.lean = { x: 0, y: 0, vx: 0, vy: 0 };
+    this.emote = null;
+    this.plaster = null;
+    this.popAt = between(pressure.pop);
+    if (this.dough) this.dough.awake = false;
+    this.events.pop?.(this);
+  }
+
+  // For now, a popped squishy always puffs back together (see afterPop in js/data/squishing.js).
+  updatePopped(dt) {
+    const p = this.popped, was = p.t;
+    p.t += dt;
+    if (was < afterPop.flat && p.t >= afterPop.flat) this.events.mending?.(this);
+    if (p.t < afterPop.flat + afterPop.puff) return;
+    this.popped = null;
+    this.plaster = { x: p.x, y: p.y, t: 0 };
+    this.cheer = 1.2;
+    this.kick(0.5);
+    this.events.mended?.(this);
+  }
+
+  // How flat a popped squishy is (1 = a pancake).
+  flatness() {
+    const { t } = this.popped;
+    if (t < 0.09) return t / 0.09;
+    return 1 - smooth((t - afterPop.flat) / afterPop.puff) + 0.05 * Math.exp(-(t - 0.09) * 5) * Math.sin((t - 0.09) * 40);
   }
 
   updateDrop(dt) {
@@ -198,10 +384,11 @@ export class Squishy {
     this.droop += (this.droopTo - this.droop) * (1 - Math.exp(-dt * 1.6));
     this.cheer = Math.max(0, this.cheer - dt);
     if (this.caught) this.caught += dt;
+    if (this.plaster && (this.plaster.t += dt) > afterPop.plaster) this.plaster = null;
     this.blinkIn -= dt;
     if (this.blinkIn < -0.13) this.blinkIn = 1.6 + Math.random() * 3.4;
 
-    if (this.frozenFace || this.caught) return;
+    if (this.frozenFace || this.caught || this.popped) return;
     const heldFor = held ? Math.max(...[...this.presses.values()].map((p) => p.t)) : 0;
     if (held && !this.emote && heldFor > 0.16) {
       this.emoteIndex = (this.emoteIndex + 1) % this.design.emotes.length;
@@ -227,6 +414,10 @@ export class Squishy {
     const land = this.landed < 1.5 ? 0.24 * Math.exp(-4.5 * this.landed) * Math.cos(15 * this.landed) : 0;
     const fall = this.dropY ? -0.12 : 0;
     const hop = this.cheer ? Math.sin(this.cheer * 12) * 0.09 * Math.min(1, this.cheer) : 0;
+    if (this.popped) {
+      const f = this.flatness();
+      return { sx: 1 + 0.42 * f, sy: 1 - 0.8 * f };
+    }
     const s = this.squash + this.wob * 0.9 + (land + fall + hop + this.sad * 0.12) * 2 + this.droop * 0.75 * Math.max(0, 1 - this.squash);
     return {
       sx: clamp(1 + 0.3 * s + this.lean.y * 0.32 - breathe * 0.5, 0.6, 1.6),
@@ -236,29 +427,43 @@ export class Squishy {
 
   startFrame() {
     this.now = this.scale();
-    const live = [...this.presses.values()].map((p) => ({ ...p.body, depth: this.depthOf(p) }));
+    const live = [...this.presses.values()].filter((p) => !p.outside).map((p) => ({ ...p.body, depth: this.depthOf(p) }));
     this.bumps = [...this.dents, ...live];
   }
 
-  deform(x, y) {
+  // The big, simple squash: flatter and wider, and leaning with your finger.
+  base(x, y) {
     const { sx, sy } = this.now;
     let X = x, Y = y;
-    for (const d of this.bumps) {
-      const vx = x - d.x, vy = y - d.y;
-      const r2 = (vx * vx + vy * vy) / (DENT_SIZE * DENT_SIZE);
-      if (r2 > 7) continue;
-      // Squish spreads out around the finger, and the top sags under it.
-      const w = Math.exp(-r2) * d.depth;
-      X += vx * w * 0.42;
-      Y += vy * w * 0.42 + (vy < 0 ? w * 0.2 : 0);
-    }
+    if (this.drive?.bend && !this.popped) [X, Y] = this.drive.bend(x, y);
     const h = clamp((1 - Y) / 2, 0, 1.15);
     const belly = 0.72 + 0.5 * Math.sin(Math.PI * clamp(h, 0, 1));
     X *= 1 + (sx - 1) * belly;
     Y = 1 - (1 - Y) * sy;
     X += this.lean.x * Math.pow(h, 1.4);
     Y += this.lean.y * h;
-    return [X, Math.min(Y, 1.02)];
+    return [X, Y];
+  }
+
+  // Then the dough inside moves about, and bulges push the skin out.
+  deform(x, y) {
+    let [X, Y] = this.base(x, y);
+    if (this.dough?.awake) {
+      const m = this.dough.moved(x, y, moved);
+      X += m[0];
+      Y += m[1];
+    }
+    for (const b of this.bulges) {
+      const ax = x - b.x, ay = y - b.y;
+      const r2 = (ax * ax + ay * ay) / (b.r * b.r);
+      if (r2 > 4) continue;
+      // Flat in the middle and steep at the sides, with a narrow neck, so it swells like a bubble.
+      const w = Math.exp(-r2 * r2 * 0.9) * b.a, side = ax * -b.ny + ay * b.nx;
+      const out = w * (1 - 0.55 * Math.min(1, (side * side) / (b.r * b.r))), wide = side * w * 1.7;
+      X += b.nx * out - b.ny * wide;
+      Y += b.ny * out + b.nx * wide;
+    }
+    return [X, this.drive?.floating ? Y : Math.min(Y, 1.02)];
   }
 
   toScreen(x, y) {
@@ -296,12 +501,14 @@ export class Squishy {
     ctx.lineJoin = ctx.lineCap = 'round';
     if (this.emote?.shake && this.presses.size) ctx.translate(Math.sin(this.time * 42) * this.emote.shake * S, 0);
     if (this.sad) ctx.translate(Math.sin(this.sad * 26) * 0.03 * S * this.sad, 0);
+    if (this.load > pressure.worry) { const k = (this.load - pressure.worry) * 0.075 * S; ctx.translate(Math.sin(this.time * 71) * k, Math.cos(this.time * 83) * k * 0.6); }
     if (this.cheer) ctx.translate(0, -Math.abs(Math.sin(this.cheer * 6)) * 0.16 * S * Math.min(1, this.cheer));
 
     this.drawShadow(ctx, style);
     if (glow) this.drawGlow(ctx, look, glow);
     if (style.kind === 'neon') this.drawNeon(ctx);
     if (style.kind === 'sticker') this.drawStickerEdge(ctx);
+    if (this.popped) this.drawSplat(ctx, style);
 
     this.drawParts(ctx, 'back', style);
     ctx.beginPath();
@@ -316,6 +523,8 @@ export class Squishy {
     if (this.secret) this.drawSecret(ctx);
     if (!this.still) this.drawShading(ctx, style);
     this.drawDents(ctx);
+    this.drawPale(ctx);
+    if (this.drive?.twist) this.drawTwist(ctx, style);
     this.drawCrinkle(ctx, style);
     ctx.restore();
 
@@ -324,8 +533,120 @@ export class Squishy {
     if (style.kind !== 'sticker' && !this.still) this.drawShine(ctx, style);
     if (this.grime) this.drawGrime(ctx);
     this.drawFace(ctx, look);
+    for (const b of this.bulges) this.drawFillingFrom(ctx, b, style);
+    if (this.plaster) this.drawPlaster(ctx, style);
     if (this.caught) this.drawStamp(ctx, look);
     ctx.restore();
+  }
+
+  // Stretched skin goes thin and pale, with a shiny spot, like a balloon about to go.
+  drawPale(ctx) {
+    const S = this.size;
+    for (const b of this.bulges) {
+      const amount = clamp(b.a / 0.4, 0, 1);
+      if (amount < 0.03) continue;
+      const [x, y] = this.toScreen(b.x - b.nx * 0.08, b.y - b.ny * 0.08);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, S * (0.34 + 0.4 * amount));
+      g.addColorStop(0, `rgba(255,253,248,${0.94 * amount})`);
+      g.addColorStop(0.55, `rgba(255,253,248,${0.78 * amount})`);
+      g.addColorStop(1, 'rgba(255,253,248,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - S, y - S, S * 2, S * 2);
+      this.within(ctx, b.x - b.nx * 0.17 - 0.07, b.y - b.ny * 0.17 - 0.05, () => {
+        ctx.fillStyle = `rgba(255,255,255,${amount})`;
+        ctx.beginPath(); ctx.ellipse(0, 0, 0.075, 0.035, -0.6, 0, 7); ctx.fill();
+      });
+    }
+    const p = this.drive?.pale;
+    if (!p) return;
+    const [x, y] = this.toScreen(p.x, p.y);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, S * 0.95);
+    g.addColorStop(0, `rgba(255,253,248,${0.85 * p.amount})`);
+    g.addColorStop(1, 'rgba(255,253,248,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - S * 3, y - S * 3, S * 6, S * 6);
+  }
+
+  drawFillingFrom(ctx, b, style) {
+    if (b.fill < 0.12) return;
+    const [x, y] = this.toScreen(b.x, b.y), [ix, iy] = this.toScreen(b.x - b.nx * 0.2, b.y - b.ny * 0.2);
+    this.drawFilling(ctx, x, y, Math.atan2(y - iy, x - ix), 0.3 + 0.7 * b.fill, b.skin, style);
+  }
+
+  // White filling squeezing out through a split in the skin.
+  drawFilling(ctx, x, y, angle, amount, skin, style = { edge: 0.055, ink: '#2b2140', kind: 'sticker' }) {
+    const wob = Math.sin(this.time * 11 + x) * 0.02;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(this.size * amount, this.size * amount);
+    // Sideways is out of the skin.
+    const lumps = [[0.1, 0, 0.24], [0.06, -0.19, 0.16], [0.07, 0.19, 0.15], [0.25, -0.08 + wob, 0.17], [0.27, 0.1 - wob, 0.14], [0.37 + wob, 0, 0.11]];
+    const edge = (style.edge / amount) * 0.9, ink = this.edgeColor(style);
+    const paint = (color, extra) => { ctx.fillStyle = color; for (const [lx, ly, r] of lumps) { ctx.beginPath(); ctx.arc(lx, ly, r + extra, 0, 7); ctx.fill(); } };
+    paint(ink, edge);
+    paint('#fffdf8', 0);
+    ctx.fillStyle = 'rgba(150,120,190,.2)';
+    for (const [lx, ly, r] of [[0.13, 0.21, 0.09], [0.22, 0.06, 0.07], [0.05, -0.1, 0.07]]) { ctx.beginPath(); ctx.ellipse(lx, ly, r * 1.3, r * 0.6, 0.5, 0, 7); ctx.fill(); }
+    // The stretched lip of skin it's squeezing out of.
+    ctx.beginPath();
+    ctx.roundRect(-0.13, -0.27, 0.2, 0.54, 0.1);
+    ctx.fillStyle = mix(skin, '#fffdf8', 0.55);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = edge;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // The filling spread out on the shelf after a pop. It gets sucked back in at the end.
+  drawSplat(ctx, style) {
+    const { t } = this.popped;
+    const k = smooth(t / 0.14) * (1 - smooth((t - afterPop.flat) / (afterPop.puff * 0.7)));
+    if (k <= 0) return;
+    ctx.save();
+    ctx.translate(this.x, this.ground);
+    ctx.scale(this.size, this.size);
+    const lumps = [[-1.95, 0.1], [-1.65, 0.24], [-1.2, 0.4], [-0.62, 0.52], [0.05, 0.46], [0.66, 0.54], [1.2, 0.38], [1.62, 0.25], [1.92, 0.12]];
+    for (const [color, extra] of [[this.edgeColor(style), style.edge * 0.9], ['#fffdf8', 0]]) {
+      ctx.fillStyle = color;
+      for (const [x, r] of lumps) { ctx.beginPath(); ctx.ellipse(x * k, 0.01, (r + 0.08) * k + extra, r * k + extra, 0, Math.PI, 0); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+
+  drawPlaster(ctx, style) {
+    const { x, y, t } = this.plaster;
+    this.within(ctx, x, y, () => {
+      ctx.globalAlpha = smooth(t / 0.3) * (1 - smooth((t - afterPop.plaster + 1) / 1));
+      ctx.strokeStyle = this.edgeColor(style);
+      ctx.lineWidth = 0.035;
+      for (const turn of [0.7, -0.7]) {
+        ctx.save();
+        ctx.rotate(turn);
+        ctx.fillStyle = '#ffd9b5';
+        ctx.beginPath(); ctx.roundRect(-0.27, -0.085, 0.54, 0.17, 0.08); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ffeedd';
+      ctx.fillRect(-0.07, -0.07, 0.14, 0.14);
+    });
+  }
+
+  // Creases across the middle when it's being wrung out like a towel.
+  drawTwist(ctx, style) {
+    const turn = clamp(this.drive.twist, -1.4, 1.4), amount = Math.min(1, Math.abs(turn));
+    ctx.strokeStyle = alpha(style.ink || shade(this.color('detail'), -0.4), 0.32 * amount);
+    ctx.lineWidth = this.size * 0.045;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      for (let k = 0; k <= 10; k++) {
+        const v = k / 10 - 0.5;
+        const [x, y] = this.toScreen(i * 0.36 + v * turn * 1.5, v * 0.95);
+        if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
   }
 
   color(name) {
@@ -412,6 +733,11 @@ export class Squishy {
         ctx.beginPath();
         this.trace(ctx, t.pts, false);
         ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      for (const b of this.bulges) if (b.fill > 0.12) {
+        const [x, y] = this.toScreen(b.x + b.nx * 0.18 * b.fill, b.y + b.ny * 0.18 * b.fill);
+        ctx.beginPath(); ctx.arc(x, y, this.size * (0.36 * b.fill + 0.13), 0, 7); ctx.fill();
       }
       ctx.restore();
     }
@@ -535,13 +861,14 @@ export class Squishy {
 
   face() {
     const rest = { eyes: this.blinkIn < 0 ? 'blink' : 'open', mouth: this.design.face?.mouth };
-    if (this.caught) return { eyes: 'dizzy', mouth: 'wavy' };
+    if (this.caught || this.popped) return { eyes: 'dizzy', mouth: 'wavy' };
     if (this.cheer) return { eyes: 'arc', mouth: 'laugh' };
     if (this.sad) return { eyes: 'worried', mouth: 'frown' };
     if (this.droop > 0.4 && !this.presses.size) return { eyes: 'worried', mouth: 'frown' };
     if (this.frozenFace) return rest;
+    if (this.load > pressure.worry) return { eyes: 'worried', mouth: 'wavy' };
     if (this.emote) return this.emote;
-    if (this.presses.size) return { eyes: 'wide', mouth: 'oh' };
+    if (this.presses.size || this.load > pressure.bulge) return { eyes: 'wide', mouth: 'oh' };
     if (this.content) return { eyes: 'arc', mouth: this.design.face?.mouth };
     return rest;
   }

@@ -23,7 +23,8 @@ export const places = [
   { id: 'corner', name: 'The Corner Squish', icon: 'store', x: 180, y: 1440, w: 300, h: 240, wall: '#ffe0ea', roof: '#ff6b98', go: ['store', 'corner'] },
   { id: 'arcade', name: 'The Arcade', icon: 'claw', x: 1860, y: 1440, w: 420, h: 300, wall: '#fff0b8', roof: '#f2425f', go: ['arcade'] },
   { id: 'home', name: 'My Home', icon: 'house', x: 180, y: 2220, w: 300, h: 240, wall: '#fff6e0', roof: '#ff8a3c', go: ['home'] },
-  { id: 'art', name: 'Art Studio', icon: 'paint', x: 960, y: 2220, w: 420, h: 300, wall: '#efe6ff', roof: '#8a5cf0', go: ['paint'] },
+  { id: 'art', name: 'Art Studio', icon: 'paint', x: 840, y: 2220, w: 300, h: 300, wall: '#efe6ff', roof: '#8a5cf0', go: ['paint'] },
+  { id: 'room', name: 'The Squish Room', icon: 'room', x: 1200, y: 2220, w: 300, h: 300, wall: '#ffe0f0', roof: '#ff5c93', go: ['room'] },
   { id: 'manor', name: 'Plumpington Manor', icon: 'star', x: 1860, y: 2220, w: 420, h: 360, wall: '#f3e2c4', roof: '#5b3a7a', go: ['trade', 'reginald'] },
   { id: 'park', name: 'The Park', icon: 'swap', x: 900, y: 1200, w: 180, h: 120, look: 'trader', trader: 'kid', go: ['trade', 'kid'] },
   // Shh! This one only shows its sign once you've been in.

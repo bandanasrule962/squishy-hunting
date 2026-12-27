@@ -47,7 +47,7 @@ export function start(app, id = 'corner') {
       talk(store.gossip[gossiped++ % store.gossip.length]);
     } else if (question === 'new') talk(`New ones come after ${later}!`);
     else if (toys.some((t) => t.item.fake)) talk('Hmm, one box felt a bit odd. Squeeze them all!');
-    else talk('They all felt soft and slow to me!');
+    else talk('They all felt soft and squishy to me!');
   }
 
   function hint() {
@@ -69,7 +69,7 @@ export function start(app, id = 'corner') {
       app.say(`${chosen.design.name} costs ${cost}. You need ${cost - coins} more!`);
       return app.button('Earn coins', 'coin', 'quiet', () => app.earnMore());
     }
-    app.say(save.book().has(chosen.design.id) ? `You have ${chosen.design.name} already!` : `${chosen.design.name}: soft and slow? Then it’s real!`);
+    app.say(save.book().has(chosen.design.id) ? `You have ${chosen.design.name} already!` : `${chosen.design.name}: soft and squishy? Then it’s real!`);
     app.button(`Buy for ${cost}`, 'coin', 'glow', buy);
   }
 

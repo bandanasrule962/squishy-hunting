@@ -15,6 +15,12 @@ export function start(app) {
   let clock = 0;
   let leaving = null; // the fake on its way out
   const hands = new Hands(app, () => toys.map((t) => t.s));
+  const plain = hands.events();
+  const events = {
+    ...plain,
+    pop: (s) => { plain.pop(s); message = 'POP! Don’t worry, it puffs back up.'; hint(); },
+    mended: (s) => { plain.mended(s); message = 'Good as new! Don’t squeeze for too long…'; hint(); },
+  };
 
   const all = () => save.owned().filter((o) => designOf(o.design));
   const pages = () => Math.max(1, Math.ceil(all().length / perPage));
@@ -24,8 +30,9 @@ export function start(app) {
     hands.held.clear();
     toys = all().slice(page * perPage, (page + 1) * perPage).map((owned) => ({
       owned,
-      s: new Squishy(designOf(owned.design), { fakeness: owned.fake, round: owned.fake >= 1 ? 1 : fakesCopyFacesFromRound, events: hands.events() }),
+      s: new Squishy(designOf(owned.design), { fakeness: owned.fake, round: owned.fake >= 1 ? 1 : fakesCopyFacesFromRound, events }),
     }));
+    toys.forEach((t) => { t.s.canPop = true; });
     trouble(true);
     arrows();
     hint();
@@ -41,11 +48,13 @@ export function start(app) {
   }
 
   function arrows() {
-    app.tools(pages() > 1 ? [{ id: 'back', label: 'Back', icon: 'back' }, { id: 'next', label: `${page + 1} of ${pages()}`, icon: 'forward' }] : null, null, (id) => {
+    const turn = pages() > 1 ? [{ id: 'back', label: 'Back', icon: 'back' }, { id: 'next', label: `${page + 1} of ${pages()}`, icon: 'forward' }] : [];
+    app.tools(toys.length ? [...turn, { id: 'room', label: 'Squish Room', icon: 'room' }] : null, null, (id) => {
+      if (id === 'room') return app.go('room');
       mode = 'squeeze';
       message = '';
       fill((page + (id === 'next' ? 1 : pages() - 1)) % pages());
-      layout();
+      return layout();
     });
   }
 
@@ -125,7 +134,8 @@ export function start(app) {
         if (s && !leaving) guess(toys.find((t) => t.s === s));
         return;
       }
-      if (hands.down(id, x, y) && message) { message = ''; hint(); }
+      const s = hands.down(id, x, y);
+      if (s && !s.popped && message) { message = ''; hint(); }
     },
     move: (id, x, y) => hands.move(id, x, y),
     up: (id) => hands.up(id),

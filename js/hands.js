@@ -16,6 +16,21 @@ export class Hands {
       emote: (s, emote) => sound.voice(emote.voice, s.design.voice),
       bits: (s, kind) => bits.float(kind, s.x + (Math.random() - 0.5) * s.size * 1.4, s.ground - s.size * 1.6, s.size),
       land: () => sound.plop(),
+      poke: () => sound.plop(),
+      squeezing: (s, speed) => {
+        if (!s.voice || s.voice.over) s.voice = sound.hold(s.feel);
+        s.voice?.set(speed, s.load);
+      },
+      pop: (s) => {
+        sound.pop();
+        const x = s.x + s.popped.x * s.size, y = s.ground + (s.popped.y - 1) * s.size;
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * Math.PI * 2, v = s.size * (1.5 + Math.random() * 4.5), skin = i % 4 === 0;
+          bits.add('fluff', x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v - s.size * 2, g: s.size * 11, r: s.size * (0.05 + Math.random() * 0.12), spin: (Math.random() - 0.5) * 9, life: 0.7 + Math.random() * 0.5, color: skin ? s.popped.skin : '#fffdf8' });
+        }
+      },
+      mending: () => sound.mend(1.2),
+      mended: (s) => { sound.voice('happy', s.design.voice); bits.float('heart', s.x, s.ground - s.size * 1.6, s.size); },
       ...extra,
     };
   }

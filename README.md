@@ -2,7 +2,7 @@
 
 A squishy-collecting web game, designed for iPad.
 
-**So far:** earn coins in five mini games, squeeze before you buy, and collect all 40 squishies. Walk or drive around the city, visit two stores (and find the secret one), swap with two cheeky traders, and look like yourself with a photo or a drawn face. Turn a drawing on paper into a squishy of your own. If a fake gets home, the squishies next to it go flat and sad until you toss it out.
+**So far:** earn coins in five mini games, squish your squishies every way you can in the Squish Room, squeeze before you buy, and collect all 40 squishies. Walk or drive around the city, visit two stores (and find the secret one), swap with two cheeky traders, and look like yourself with a photo or a drawn face. Turn a drawing on paper into a squishy of your own. If a fake gets home, the squishies next to it go flat and sad until you toss it out.
 
 Up to six people can play on one iPad. It works without Wi-Fi after the first visit. Everything is saved on the iPad, and photos and drawings never leave it unless you save a backup file yourself.
 
@@ -10,6 +10,7 @@ Up to six people can play on one iPad. It works without Wi-Fi after the first vi
 - **Memory match:** flip cards to find matching squishies. Each win adds another pair.
 - **Painting:** copy a squishy's colours, then your painting comes alive.
 - **Claw machine:** steer, grab and carry a squishy to the chute.
+- **Squish Room** (just for fun): squeeze your squishies with your fingers, a giant hand or a press, or stretch and twist them. Squeeze too long and they pop, then puff back up.
 - **Squishy Wash:** soap, scrub and rinse. Hot water turns squishies blue and cold turns them red.
 
 ## Run it
@@ -27,6 +28,8 @@ Then open http://localhost:8417.
 | To change | Edit |
 |---|---|
 | How squishies and fakes feel | `js/data/textures.js` |
+| How bulging and popping works, and what happens after a pop | `js/data/squishing.js` |
+| The ways to squish in the Squish Room | `ways` in `js/games/room.js` |
 | Squishies, families, colours and faces | `js/data/squishies.js` |
 | The look (`sticker`, `candy` or `night`) | `chosenLook` in `js/looks.js`, or add `?look=candy` to the address |
 | Mini game names, colours and coins | `js/data/games.js` |

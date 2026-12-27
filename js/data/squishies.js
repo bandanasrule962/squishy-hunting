@@ -12,11 +12,11 @@
 export const families = {
   blobs: { name: 'Wobbly Blobs', texture: 'gooey' },
   kitties: { name: 'Chill Kitties', texture: 'foam' },
-  doggos: { name: 'Disco Doggos', texture: 'foam' },
-  bergs: { name: 'Frosty Bergs', texture: 'gooey' },
-  fluffs: { name: 'Fluffernubs', texture: 'marshmallow' },
-  saurs: { name: 'Squishosaurs', texture: 'foam' },
-  cakes: { name: 'Cake Puffs', texture: 'marshmallow' },
+  doggos: { name: 'Disco Doggos', texture: 'jelly' },
+  bergs: { name: 'Frosty Bergs', texture: 'gel' },
+  fluffs: { name: 'Fluffernubs', texture: 'fluff' },
+  saurs: { name: 'Squishosaurs', texture: 'gummy' },
+  cakes: { name: 'Cake Puffs', texture: 'cake' },
   pillows: { name: 'Mellow Pillows', texture: 'marshmallow' },
 };
 
