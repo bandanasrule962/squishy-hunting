@@ -70,6 +70,13 @@ svg .solid { fill: currentColor; }
 
 #tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 620px; }
 .new-row { flex-basis: 100%; }
+#typing {
+  pointer-events: auto; width: min(420px, 84vw); padding: .4em .7em; border: 4px solid #2b2140; border-radius: 22px; background: #fff;
+  color: #2b2140; font: 800 28px var(--font); text-align: center; user-select: text; -webkit-user-select: text; touch-action: auto;
+}
+.link { font-size: 21px; font-weight: 800; padding: .5em .9em; border-radius: 18px; background: var(--panel); text-decoration: underline; }
+.link:disabled { opacity: .5; }
+#update { position: absolute; z-index: 5; left: 50%; top: calc(82px + env(safe-area-inset-top)); translate: -50% 0; font-size: 21px; white-space: nowrap; }
 .tool {
   min-width: 78px; height: 74px; padding: 4px 10px; border-radius: 22px; background: var(--panel); font-size: 16px; font-weight: 800; border: 4px solid transparent;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 3px 0 rgba(0, 0, 0, .16);
@@ -95,8 +102,8 @@ h1 strong { font-size: 2.35em; font-weight: 900; line-height: 1.02; margin: .08e
 @media (orientation: landscape) {
   #tray { flex-direction: row; justify-content: center; gap: 18px; }
   #hint { max-width: 46vw; }
-  .tiles { max-width: 1120px; }
-  .tile { width: min(17.5%, 27vh); }
+  .tiles { max-width: 1180px; }
+  .tile { width: min(14.6%, 27vh); }
   #menu { gap: 10px; }
 }
 @media (max-width: 480px), (max-height: 480px) {

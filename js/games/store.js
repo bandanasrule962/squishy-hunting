@@ -15,6 +15,7 @@ export function start(app, id = 'corner') {
   let bought = false;
   let clock = 0;
   let talking = 0;
+  let gossiped = Math.floor(Math.random() * store.gossip.length);
   let speech = '';
   let person = { x: 0, y: 0, size: 60 };
   let bubble = { x: 0, y: 0, w: 100, h: 60 };
@@ -40,10 +41,10 @@ export function start(app, id = 'corner') {
     const games = gamesUntilDelivery(store);
     const later = `${games} more mini ${games === 1 ? 'game' : 'games'}`;
     if (question === 'rare') {
-      const rare = toys.find((t) => t.design.rarity === 'rare');
-      const elsewhere = stores.find((o) => o.rareChance > store.rareChance);
-      if (rare) { talk('Ooh, yes! See the purple star?'); rare.s.cheer = 1.2; } else if (elsewhere) talk(`None today. Try ${elsewhere.name}!`);
-      else talk(`Not today. Come back after ${later}!`);
+      const special = toys.filter((t) => t.design.rarity !== 'common');
+      if (special.length) { talk('Ooh, yes! See the stars on the tags?'); special.forEach((t) => { t.s.cheer = 1.2; }); } else talk(`Not today. Come back after ${later}!`);
+    } else if (question === 'gossip') {
+      talk(store.gossip[gossiped++ % store.gossip.length]);
     } else if (question === 'new') talk(`New ones come after ${later}!`);
     else if (toys.some((t) => t.item.fake)) talk('Hmm, one box felt a bit odd. Squeeze them all!');
     else talk('They all felt soft and slow to me!');
@@ -68,7 +69,7 @@ export function start(app, id = 'corner') {
       app.say(`${chosen.design.name} costs ${cost}. You need ${cost - coins} more!`);
       return app.button('Earn coins', 'coin', 'quiet', () => app.earnMore());
     }
-    app.say(`${chosen.design.name}: soft and slow? Then it’s real!`);
+    app.say(save.book().has(chosen.design.id) ? `You have ${chosen.design.name} already!` : `${chosen.design.name}: soft and slow? Then it’s real!`);
     app.button(`Buy for ${cost}`, 'coin', 'glow', buy);
   }
 
@@ -143,15 +144,16 @@ export function start(app, id = 'corner') {
     ctx.textBaseline = 'middle';
     ctx.fillText(price(t), x + h * 1.02, y + h * 0.54);
     if (design.rarity !== 'common') star(ctx, x + w * 0.98, y, h * 0.42, color);
-    else if (save.book().has(design.id)) tick(ctx, x + w * 0.98, y + h * 0.1, h * 0.36);
+    if (save.book().has(design.id)) tick(ctx, x + w * 0.02, y + h * 0.1, h * 0.36);
     ctx.restore();
   }
 
   hint();
   app.tools([
-    { id: 'rare', label: 'Any rare ones?', icon: 'star' },
-    { id: 'new', label: 'When’s new stock?', icon: 'truck' },
-    { id: 'real', label: 'Are they all real?', icon: 'find' },
+    { id: 'rare', label: 'Any rare?', icon: 'star' },
+    { id: 'new', label: 'New stock?', icon: 'truck' },
+    { id: 'real', label: 'All real?', icon: 'find' },
+    { id: 'gossip', label: 'Any secrets?', icon: 'chat' },
   ], null, ask);
   talk(isNew && shelf.count > 1 ? 'You’re just in time! New squishies!' : store.worker.hello);
 

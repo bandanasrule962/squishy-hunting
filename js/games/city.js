@@ -3,7 +3,12 @@ import { city, roads, places, park, travel, startAt } from '../data/city.js';
 import { findPath, nearestRoad, isBlocked } from '../path.js';
 import { drawPerson, drawPersonHead } from '../avatar.js';
 import { icons } from '../icons.js';
-import { clamp } from '../util.js';
+import { clamp, shuffle } from '../util.js';
+import { traders } from '../data/traders.js';
+import { designs } from '../data/squishies.js';
+import { designOf } from '../designs.js';
+import { Squishy } from '../squishy.js';
+import { drawWorker } from '../worker.js';
 
 const INK = '#2b2140';
 const door = (p) => ({ x: p.x + p.w / 2, y: p.y + 32 });
@@ -43,10 +48,51 @@ export function start(app) {
   const look = save.avatar();
   const fakeAtHome = save.owned().some((o) => o.fake);
 
+  // Some of your squishies come out to play in the park, the ones you made first.
+  // When the book is full, there's a party all over the city.
+  const party = designs.every((d) => save.book().has(d.id));
+  const mineFirst = shuffle(save.owned().filter((o) => !o.fake && designOf(o.design))).sort((a, b) => (b.made ? 1 : 0) - (a.made ? 1 : 0));
+  const friends = [...new Set(mineFirst.map((o) => o.design))].slice(0, party ? 24 : 5).map((design) => {
+    const s = new Squishy(designOf(design));
+    const f = { s, wait: Math.random() * 2, hop: 0, party };
+    [f.x, f.y] = somewhere(f);
+    [f.toX, f.toY] = [f.x, f.y];
+    return f;
+  });
+  let cheerIn = 1;
+
+  function somewhere(f) {
+    for (let i = 0; i < 40; i++) {
+      const x = f.party ? 60 + Math.random() * (city.w - 120) : park.x + 60 + Math.random() * (park.w - 120);
+      const y = f.party ? 200 + Math.random() * (city.h - 260) : park.y + 340 + Math.random() * (park.h - 370);
+      if (!isBlocked(x, y) && !isBlocked(x, y - 40)) return [x, y];
+    }
+    return [f.x || startAt.x, f.y || startAt.y];
+  }
+
+  function wander(dt) {
+    for (const f of friends) {
+      if (f.hop > 0) {
+        f.hop = Math.max(0, f.hop - dt * 2);
+        const k = Math.min(1, dt * 3);
+        f.x += (f.toX - f.x) * k;
+        f.y += (f.toY - f.y) * k;
+        if (!f.hop) { f.s.landed = 0; f.wait = 0.6 + Math.random() * 3; }
+      } else if ((f.wait -= dt) < 0) {
+        const [x, y] = somewhere(f), far = Math.hypot(x - f.x, y - f.y), step = Math.min(far, 110);
+        const next = { x: f.x + ((x - f.x) / (far || 1)) * step, y: f.y + ((y - f.y) / (far || 1)) * step };
+        if (!isBlocked(next.x, next.y)) { f.toX = next.x; f.toY = next.y; }
+        f.hop = 1;
+      }
+      f.s.place(f.x, f.y - Math.sin(f.hop * Math.PI) * 38, 30);
+    }
+    if (party && (cheerIn -= dt) < 0) { cheerIn = 5; app.bits.party(app.W, app.H); }
+  }
+
   const keep = () => save.setSpot({ me: { x: me.x, y: me.y }, car: { x: car.x, y: car.y } });
 
   function buttons() {
-    app.say(driving ? 'Tap where you want to drive!' : 'Tap where you want to go!');
+    app.say(party ? 'You found every squishy! It’s a city party!' : driving ? 'Tap where you want to drive!' : 'Tap where you want to go!');
     app.tools([{ id: 'me', label: 'My look', icon: 'person' }, { id: 'book', label: 'My book', icon: 'book' }], null, (id) => app.go(id));
     if (driving) app.button('Get out', 'person', 'quiet', () => { driving = false; me.path = []; goal = null; stepOut(); buttons(); });
     else app.button('Drive my car', 'car', 'glow', () => aim({ car: true }));
@@ -66,7 +112,7 @@ export function start(app) {
     const end = driving ? nearestRoad(to.x, to.y) : to;
     me.path = findPath(me, end, driving);
     flag = { ...to, age: 0 };
-    if (what.place) app.say(`Off to ${what.place.name}!`);
+    if (what.place) app.say(what.place.look === 'bush' && !save.found('secret') ? 'What’s in that bush?' : `Off to ${what.place.name}!`);
   }
 
   function arrive() {
@@ -89,6 +135,7 @@ export function start(app) {
       return aim(was);
     }
     if (!was.place.go) return app.say(`${was.place.name} is opening soon!`);
+    if (was.place.id === 'secret') save.find('secret');
     return app.go(...was.place.go);
   }
 
@@ -141,8 +188,10 @@ export function start(app) {
       if (driving) stepOut();
       keep();
     },
+    squishies: () => friends.map((f) => f.s),
     update(dt) {
       clock += dt;
+      wander(dt);
       sinceAim += dt;
       if (flag) flag.age += dt;
       travelOn(dt);
@@ -158,7 +207,8 @@ export function start(app) {
       ground(ctx, a, b);
       if (flag) app.pointHere(ctx, flag.x, flag.y, 44, clock);
       const things = [
-        ...places.filter((p) => seen(p.x + p.w / 2, p.y - p.h / 2, 420)).map((p) => ({ y: p.y, draw: () => building(ctx, p, app.look.font) })),
+        ...places.filter((p) => seen(p.x + p.w / 2, p.y - p.h / 2, 420)).map((p) => ({ y: p.y, draw: () => drawPlace(ctx, p, app.look.font, clock, save.found('secret')) })),
+        ...friends.filter((f) => seen(f.x, f.y, 90)).map((f) => ({ y: f.y, draw: () => f.s.draw(ctx, app.look) })),
         ...trees.filter((t) => seen(t.x, t.y, 120)).map((t) => ({ y: t.y, draw: () => tree(ctx, t) })),
         { y: car.y + 20, draw: () => drawCar(ctx, car, driving ? look : null, save.photo(), me.moving ? clock : 0) },
       ];
@@ -228,6 +278,60 @@ function ground(ctx, a, b) {
   for (const v of roads.filter((r) => r.h > r.w)) for (const h of roads.filter((r) => r.w > r.h)) ctx.fillRect(v.x, h.y, v.w, h.h);
 }
 
+function drawPlace(ctx, p, font, clock, found) {
+  if (p.look === 'trader') {
+    // A blanket on the grass, with someone waiting to swap.
+    ctx.fillStyle = '#ff9fb8';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(p.x + 20, p.y - 46); ctx.lineTo(p.x + p.w - 20, p.y - 46); ctx.lineTo(p.x + p.w + 4, p.y + 4); ctx.lineTo(p.x - 4, p.y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    drawWorker(ctx, p.x + p.w / 2, p.y - 18, 50, traders.find((t) => t.id === p.trader).person, { clock });
+    return sign(ctx, p, p.y - p.h - 34, font);
+  }
+  if (p.look === 'bush') {
+    const x = p.x + p.w / 2;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.fillStyle = '#3f9a4c';
+    ctx.beginPath();
+    for (const [dx, dy, r] of [[-78, -48, 50], [78, -48, 50], [-38, -96, 54], [40, -98, 56], [0, -46, 60]]) { ctx.moveTo(x + dx + r, p.y + dy); ctx.arc(x + dx, p.y + dy, r, 0, 7); }
+    ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#241a2e';
+    ctx.beginPath(); ctx.ellipse(x, p.y - 34, 38, 40, 0, 0, 7); ctx.fill();
+    // Eyes that peek out now and then.
+    if (clock % 4 > 0.9 && clock % 4 < 3.8) for (const s of [-1, 1]) {
+      ctx.fillStyle = '#ffe23d';
+      ctx.beginPath(); ctx.ellipse(x + s * 14, p.y - 40, 8, 10, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#241a2e';
+      ctx.beginPath(); ctx.arc(x + s * 14 + Math.sin(clock) * 3, p.y - 39, 4, 0, 7); ctx.fill();
+    }
+    return found ? sign(ctx, p, p.y - p.h - 50, font) : undefined;
+  }
+  return building(ctx, p, font);
+}
+
+// A sign with a picture, so nobody has to read.
+function sign(ctx, p, top, font) {
+  const { x, w } = p;
+  let size = 32;
+  ctx.font = `800 ${size}px ${font}`;
+  let text = ctx.measureText(p.name).width;
+  const most = Math.max(170, w - 70);
+  if (text > most) { size *= most / text; text = most; ctx.font = `800 ${size}px ${font}`; }
+  const signW = text + 82;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.roundRect(x + w / 2 - signW / 2, top, signW, 58, 18); ctx.fill(); ctx.stroke();
+  const image = signs.get(p.id);
+  if (image?.complete && image.naturalWidth) ctx.drawImage(image, x + w / 2 - signW / 2 + 12, top + 7, 44, 44);
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(p.name, x + w / 2 - signW / 2 + 64, top + 30);
+}
+
 function building(ctx, p, font) {
   const { x, y, w, h } = p;
   const top = y - h;
@@ -249,20 +353,7 @@ function building(ctx, p, font) {
   // Roof.
   ctx.fillStyle = p.roof;
   ctx.beginPath(); ctx.moveTo(x - 22, top + 62); ctx.lineTo(x + 30, top - 14); ctx.lineTo(x + w - 30, top - 14); ctx.lineTo(x + w + 22, top + 62); ctx.closePath(); ctx.fill(); ctx.stroke();
-  // Sign with a picture, so nobody has to read.
-  let size = 32;
-  ctx.font = `800 ${size}px ${font}`;
-  let text = ctx.measureText(p.name).width;
-  const most = w - 70;
-  if (text > most) { size *= most / text; text = most; ctx.font = `800 ${size}px ${font}`; }
-  const signW = text + 82;
-  box('#ffffff', x + w / 2 - signW / 2, top + 2, signW, 58, 18);
-  const image = signs.get(p.id);
-  if (image?.complete && image.naturalWidth) ctx.drawImage(image, x + w / 2 - signW / 2 + 12, top + 9, 44, 44);
-  ctx.fillStyle = INK;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(p.name, x + w / 2 - signW / 2 + 64, top + 32);
+  sign(ctx, p, top + 2, font);
   if (!p.go) {
     ctx.font = `800 24px ${font}`;
     ctx.textAlign = 'center';

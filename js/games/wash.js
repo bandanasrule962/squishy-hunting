@@ -1,5 +1,5 @@
 // Squishy Wash: soap, scrub and rinse a muddy squishy until it shines.
-import { designs } from '../data/squishies.js';
+import { playDesigns } from '../designs.js';
 import { Squishy } from '../squishy.js';
 import { Hands } from '../hands.js';
 import { flatPicture, newLayer, skinBox } from '../shapes.js';
@@ -25,6 +25,7 @@ export function start(app) {
   let left = { mud: 1, slime: 1, foam: 0 };
   let temperature = 0; // -1 cold ... 1 hot
   let done = false;
+  let starsFor = 0;
   let checkIn = 0, rubIn = 0, suggested = '';
   const soapy = new Map();
   const rubs = new Map(); // finger -> where it is
@@ -51,7 +52,7 @@ export function start(app) {
   }
 
   function newToy() {
-    const design = shuffle(designs.filter((d) => d.id !== toy?.design.id))[0];
+    const design = shuffle(playDesigns().filter((d) => d.id !== toy?.design.id))[0];
     toy = new Squishy(design, { events: hands.events({ smear: () => { if (done) app.sound.smear(toy.feel); } }) });
     mask = flatPicture(design, '#000000').canvas;
     [mud, slime, foam] = [newLayer(), newLayer(), newLayer()];
@@ -225,7 +226,7 @@ export function start(app) {
     rubs.clear();
     left = measure();
     const clean = 1 - (left.mud + left.slime) / startDirt;
-    const earned = app.pay('wash', clean > 0.93 ? 1 : clean);
+    const earned = app.pay('wash', (clean > 0.93 ? 1 : clean) * (toy.secret ? 1.25 : 1));
     toy.cheer = 2;
     if (clean > 0.8) {
       toy.grime = null;
@@ -251,10 +252,15 @@ export function start(app) {
       }
       // The colour always settles all the way, so it never looks muddy in between.
       toy.tint = temperature ? { color: temperature > 0 ? water.hot.color : water.cold.color, amount: Math.abs(temperature) * 0.72 } : null;
+      // Some rare squishies hide gold stars that only the right water brings out.
+      const right = toy.design.secret && temperature * water[toy.design.secret].temperature > 0.9;
+      if (right && !toy.secret) { app.sound.win(); app.say('Wow! Secret stars!'); starsFor = 2.5; }
+      if (right) toy.secret = Math.min(1, toy.secret + dt * 1.5 + 0.01);
+      starsFor = Math.max(0, starsFor - dt);
       if (!done && (checkIn -= dt) < 0) {
         checkIn = 0.35;
         left = measure();
-        hint();
+        if (!starsFor) hint();
         if (left.mud < CLEAN && left.slime < CLEAN && left.foam < 0.05) finish();
       }
     },

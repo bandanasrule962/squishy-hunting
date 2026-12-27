@@ -20,6 +20,7 @@ function curve(pts, closed) {
 
 const shapeCache = new Map();
 export function shapesOf(design) {
+  if (design.traced) return { body: design.body, parts: [] }; // drawings already have a smooth edge
   if (!shapeCache.has(design.id)) {
     shapeCache.set(design.id, {
       body: curve(design.body, true),
@@ -68,6 +69,10 @@ function eachPart(ctx, design, draw) {
 export function flatPicture(design, oneColor) {
   const layer = newLayer();
   const { ctx } = layer;
+  if (design.picture && !oneColor) {
+    ctx.drawImage(design.picture, skinBox.x, skinBox.y, skinBox.size, skinBox.size);
+    return layer;
+  }
   eachPart(ctx, design, (p) => {
     const color = oneColor || design.colors[p.fill || p.stroke];
     if (p.kind === 'line') { ctx.strokeStyle = color; ctx.lineWidth = p.width; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); }

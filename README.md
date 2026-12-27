@@ -2,10 +2,12 @@
 
 A squishy-collecting web game, designed for iPad.
 
-**So far:** earn coins in five mini games, chat to the worker at the store, squeeze before you buy, and fill your collection book. Walk or drive around the city, look like yourself with a photo or a drawn face, and visit two stores. If a fake gets home, the squishies next to it go flat and sad until you toss it out. Everything is saved on the iPad.
+**So far:** earn coins in five mini games, squeeze before you buy, and collect all 40 squishies. Walk or drive around the city, visit two stores (and find the secret one), swap with two cheeky traders, and look like yourself with a photo or a drawn face. Turn a drawing on paper into a squishy of your own. If a fake gets home, the squishies next to it go flat and sad until you toss it out.
+
+Up to six people can play on one iPad. It works without Wi-Fi after the first visit. Everything is saved on the iPad, and photos and drawings never leave it unless you save a backup file yourself.
 
 - **Spot the fake:** squeeze four squishies. One looks right but feels wrong.
-- **Memory match:** flip cards to find matching squishies.
+- **Memory match:** flip cards to find matching squishies. Each win adds another pair.
 - **Painting:** copy a squishy's colours, then your painting comes alive.
 - **Claw machine:** steer, grab and carry a squishy to the chute.
 - **Squishy Wash:** soap, scrub and rinse. Hot water turns squishies blue and cold turns them red.
@@ -30,8 +32,18 @@ Then open http://localhost:8417.
 | Mini game names, colours and coins | `js/data/games.js` |
 | The city map, places and car | `js/data/city.js` |
 | Stores, workers, prices and deliveries | `js/data/stores.js` |
+| Traders, what they say and how tricky they are | `js/data/traders.js` |
+| How drawings are cut out | `js/cutout.js` |
 | One mini game or place | its file in `js/games/` |
 | Sounds (all made in code) | `js/sound.js` |
+
+## Before publishing
+
+```
+python3 tools/stamp.py
+```
+
+This updates the list of files the iPad keeps for playing without Wi-Fi. Players then see a "New version ready!" button on the title or menu, never in the middle of a game. To try this on your own computer, add `?offline` to the address.
 
 ## Art
 

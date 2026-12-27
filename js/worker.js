@@ -16,11 +16,14 @@ export function drawWorker(ctx, x, ground, size, person, { talking = 0, clock = 
   ctx.lineWidth = 0.055;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.strokeStyle = ink;
-  ctx.beginPath(); ctx.rect(-2, -3, 4, 3); ctx.clip();
+  ctx.beginPath(); ctx.rect(-2, -3.6, 4, 3.6); ctx.clip();
   const nod = Math.sin(clock * 1.8) * 0.015 + (talking ? Math.sin(clock * 13) * 0.02 : 0);
   // Shoulders and apron.
   shape(person.shirt, () => { ctx.moveTo(-0.82, 0.1); ctx.bezierCurveTo(-0.82, -0.5, -0.5, -0.62, 0, -0.62); ctx.bezierCurveTo(0.5, -0.62, 0.82, -0.5, 0.82, 0.1); });
-  shape('#ffffff', () => ctx.roundRect(-0.42, -0.36, 0.84, 0.6, 0.1));
+  if (person.bow) {
+    shape('#ffffff', () => { ctx.moveTo(-0.2, -0.6); ctx.lineTo(0.2, -0.6); ctx.lineTo(0, 0.1); ctx.closePath(); });
+    for (const s of [-1, 1]) shape(person.bow, () => { ctx.moveTo(0, -0.42); ctx.lineTo(s * 0.24, -0.54); ctx.lineTo(s * 0.24, -0.28); ctx.closePath(); });
+  } else if (!person.cap) shape('#ffffff', () => ctx.roundRect(-0.42, -0.36, 0.84, 0.6, 0.1));
   // A waving hand.
   ctx.save();
   ctx.translate(0.86, -0.42);
@@ -30,13 +33,28 @@ export function drawWorker(ctx, x, ground, size, person, { talking = 0, clock = 
   ctx.translate(0, nod);
   shape(person.hair, () => ctx.ellipse(0, -1.08, 0.63, 0.6, 0, 0, 7));
   shape(person.skin, () => ctx.ellipse(0, -1.0, 0.54, 0.52, 0, 0, 7));
-  shape(person.hat, () => { ctx.moveTo(-0.6, -1.2); ctx.bezierCurveTo(-0.55, -1.85, 0.55, -1.85, 0.6, -1.2); ctx.quadraticCurveTo(0, -1.36, -0.6, -1.2); });
+  if (person.topHat) {
+    shape(person.hat, () => ctx.roundRect(-0.42, -2.2, 0.84, 0.86, 0.06));
+    shape('#e8304f', () => ctx.rect(-0.42, -1.58, 0.84, 0.16));
+    shape(person.hat, () => ctx.roundRect(-0.72, -1.42, 1.44, 0.13, 0.06));
+  } else if (person.cap) {
+    shape(person.hat, () => { ctx.moveTo(-0.58, -1.24); ctx.bezierCurveTo(-0.55, -1.8, 0.55, -1.8, 0.58, -1.24); ctx.closePath(); });
+    shape(person.hat, () => ctx.ellipse(0.42, -1.24, 0.48, 0.1, 0.08, 0, 7));
+  } else shape(person.hat, () => { ctx.moveTo(-0.6, -1.2); ctx.bezierCurveTo(-0.55, -1.85, 0.55, -1.85, 0.6, -1.2); ctx.quadraticCurveTo(0, -1.36, -0.6, -1.2); });
   // Face.
   ctx.fillStyle = 'rgba(255,110,130,.4)';
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.33, -0.86, 0.09, 0.06, 0, 0, 7); ctx.fill(); }
+  if (person.freckles) { ctx.fillStyle = 'rgba(120,60,30,.55)'; for (const [x, y] of [[-0.36, -0.9], [-0.28, -0.85], [0.28, -0.85], [0.36, -0.9]]) { ctx.beginPath(); ctx.arc(x, y, 0.018, 0, 7); ctx.fill(); } }
   const blink = clock % 3.7 < 0.13;
   ctx.fillStyle = ink;
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 0.2, -1.0, 0.055, blink ? 0.012 : 0.08, 0, 0, 7); ctx.fill(); }
+  if (person.monocle) {
+    ctx.strokeStyle = '#d9a520';
+    ctx.beginPath(); ctx.arc(0.2, -1.0, 0.16, 0, 7); ctx.moveTo(0.34, -0.92); ctx.quadraticCurveTo(0.5, -0.7, 0.44, -0.5); ctx.stroke();
+    ctx.strokeStyle = ink;
+  }
+  if (person.moustache) for (const s of [-1, 1]) shape(person.moustache, () => { ctx.moveTo(0, -0.86); ctx.quadraticCurveTo(s * 0.18, -0.94, s * 0.36, -0.8); ctx.quadraticCurveTo(s * 0.16, -0.74, 0, -0.8); });
+  ctx.fillStyle = ink;
   ctx.beginPath();
   if (talking && Math.sin(clock * 16) > -0.2) { ctx.ellipse(0, -0.76, 0.1, 0.075, 0, 0, 7); ctx.fill(); } else { ctx.arc(0, -0.85, 0.14, 0.5, 2.64); ctx.stroke(); }
   ctx.restore();

@@ -7,11 +7,12 @@ const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1024;
 let gl = null;
 let points = null;
-let showing = null; // the picture the graphics chip has now
+const kept = new Map(); // pictures the graphics chip is holding on to
+const MOST_KEPT = 24;
 
 function setUp() {
   gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
-  showing = null;
+  kept.clear();
   if (!gl) return;
   const shader = (type, source) => {
     const s = gl.createShader(type);
@@ -72,9 +73,23 @@ export function drawBent(ctx, picture, grid) {
     at[i * 2] = ((x - x0) / wide) * 2 - 1;
     at[i * 2 + 1] = 1 - ((y - y0) / tall) * 2;
   });
-  if (showing !== picture || picture.changed) {
+  let texture = kept.get(picture);
+  const isNew = !texture;
+  if (isNew) {
+    if (kept.size >= MOST_KEPT) {
+      const [oldest, old] = kept.entries().next().value;
+      gl.deleteTexture(old);
+      kept.delete(oldest);
+    }
+    texture = gl.createTexture();
+  }
+  // The most recently used goes to the back of the queue.
+  kept.delete(picture);
+  kept.set(picture, texture);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  if (isNew) for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  if (isNew || picture.changed) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-    showing = picture;
     picture.changed = false;
   }
   gl.viewport(0, 0, w, h);

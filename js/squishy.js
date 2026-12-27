@@ -22,7 +22,7 @@ export class Squishy {
     this.design = design;
     this.shapes = shapesOf(design);
     this.fake = fakeness > 0;
-    this.feel = feelOf(families[design.family].texture, fakeness);
+    this.feel = feelOf(design.texture || families[design.family].texture, fakeness);
     this.frozenFace = this.fake && round < fakesCopyFacesFromRound;
     this.events = events;
 
@@ -47,7 +47,10 @@ export class Squishy {
     this.caught = 0;
     this.crinkle = null;
     this.still = false; // true = hold still while being painted
-    this.skin = null; // painted layers that replace the built-in colours
+    this.now = { sx: 1, sy: 1 }; // how squashed it is, worked out each frame
+    this.bumps = [];
+    this.skin = design.picture ? [design.picture] : null; // painted layers, or a drawing, that replace the built-in colours
+    this.secret = 0; // how much of a secret pattern is showing, from the right water
     this.tail = null; // painted tail colour
     this.grime = null; // mud and foam layers on top
     this.tint = null; // { color, amount } from hot or cold water
@@ -310,6 +313,7 @@ export class Squishy {
     ctx.clip();
     if (this.skin) this.skin.forEach((layer) => this.warp(ctx, layer));
     else this.drawParts(ctx, 'in', style);
+    if (this.secret) this.drawSecret(ctx);
     if (!this.still) this.drawShading(ctx, style);
     this.drawDents(ctx);
     this.drawCrinkle(ctx, style);
@@ -393,8 +397,8 @@ export class Squishy {
   }
 
   drawStickerEdge(ctx) {
-    const edges = [this.shapes.body, ...this.shapes.parts.filter((p) => p.layer === 'front').map((p) => p.pts)];
-    const tails = this.shapes.parts.filter((p) => p.layer === 'back');
+    const edges = [this.shapes.body, ...this.shapes.parts.filter((p) => p.layer === 'front' || (p.layer === 'back' && p.kind === 'shape')).map((p) => p.pts)];
+    const tails = this.shapes.parts.filter((p) => p.layer === 'back' && p.kind === 'line');
     for (const [color, width, dy] of [['rgba(60,40,90,.16)', 0.24, 0.05], ['#ffffff', 0.24, 0]]) {
       ctx.save();
       ctx.translate(0, dy * this.size);
@@ -462,7 +466,7 @@ export class Squishy {
           this.trace(ctx, p.pts);
         }
         if (style.kind === 'sticker' && !p.plain) {
-          ctx.strokeStyle = layer === 'front' ? style.ink : alpha(style.ink, 0.28);
+          ctx.strokeStyle = layer !== 'in' ? style.ink : alpha(style.ink, 0.28);
           ctx.lineWidth = style.edge * S * 0.8;
           ctx.stroke();
         }
@@ -530,7 +534,7 @@ export class Squishy {
   }
 
   face() {
-    const rest = { eyes: this.blinkIn < 0 ? 'blink' : 'open', mouth: this.design.face.mouth };
+    const rest = { eyes: this.blinkIn < 0 ? 'blink' : 'open', mouth: this.design.face?.mouth };
     if (this.caught) return { eyes: 'dizzy', mouth: 'wavy' };
     if (this.cheer) return { eyes: 'arc', mouth: 'laugh' };
     if (this.sad) return { eyes: 'worried', mouth: 'frown' };
@@ -538,31 +542,69 @@ export class Squishy {
     if (this.frozenFace) return rest;
     if (this.emote) return this.emote;
     if (this.presses.size) return { eyes: 'wide', mouth: 'oh' };
-    if (this.content) return { eyes: 'arc', mouth: this.design.face.mouth };
+    if (this.content) return { eyes: 'arc', mouth: this.design.face?.mouth };
     return rest;
   }
 
   drawFace(ctx, look) {
+    if (this.design.eyes) return this.drawOwnFace(ctx, look);
     const f = this.design.face;
+    if (!f) return;
+    const mid = f.x || 0;
     const { eyes, mouth } = this.face();
     const ink = look.faceInk;
     const k = f.size;
     for (const side of [-1, 1]) {
-      this.within(ctx, side * (f.gap + 0.22), f.y + 0.2, () => {
+      this.within(ctx, mid + side * (f.gap + 0.22), f.y + 0.2, () => {
         ctx.fillStyle = 'rgba(255,122,152,.6)';
         ctx.beginPath();
         ctx.ellipse(0, 0, 0.12 * k, 0.075 * k, 0, 0, Math.PI * 2);
         ctx.fill();
       });
-      this.within(ctx, side * f.gap, f.y, () => {
+      this.within(ctx, mid + side * f.gap, f.y, () => {
         ctx.scale(k, k);
         drawEyes(ctx, eyes, side, ink, this.look);
       });
     }
-    this.within(ctx, 0, f.y + 0.21, () => {
+    this.within(ctx, mid, f.y + 0.21, () => {
       ctx.scale(k, k);
       drawMouth(ctx, mouth, ink, this.time);
     });
+  }
+
+  // Drawings keep the eyes they were drawn with. Blinks and squish faces go over the top.
+  drawOwnFace(ctx, look) {
+    const { eyes } = this.face();
+    if (eyes === 'open' || (eyes === 'wide' && !this.emote)) return;
+    this.design.eyes.forEach((e, i) => this.within(ctx, e.x, e.y, () => {
+      ctx.fillStyle = e.lid;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, e.rx * 1.15, e.ry * 1.15, 0, 0, 7);
+      ctx.fill();
+      const k = clamp(Math.max(e.rx, e.ry) / 0.11, 0.5, 2.2);
+      ctx.scale(k, k);
+      drawEyes(ctx, eyes, i ? 1 : -1, look.faceInk, this.look);
+    }));
+  }
+
+  // Gold stars that only the right water brings out.
+  drawSecret(ctx) {
+    ctx.save();
+    ctx.globalAlpha = this.secret;
+    for (const [x, y, r] of [[-0.6, -0.3, 0.13], [0.62, -0.1, 0.11], [-0.72, 0.5, 0.1], [0.5, 0.72, 0.14], [-0.2, 0.84, 0.1], [0.24, -0.52, 0.12], [-0.24, -0.62, 0.08]]) {
+      this.within(ctx, x, y, () => {
+        ctx.rotate(this.time * 0.6 + x * 5);
+        ctx.fillStyle = '#ffe23d';
+        ctx.strokeStyle = 'rgba(255,255,255,.9)';
+        ctx.lineWidth = 0.03;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5, q = i % 2 ? r * 0.5 : r; ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fill();
+      });
+    }
+    ctx.restore();
   }
 
   // Fakes crease like plastic where you press them. Sneakier fakes crease much less.

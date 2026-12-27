@@ -1,5 +1,5 @@
 // Claw machine: slide to steer, grab a squishy, carry it to the chute.
-import { designs } from '../data/squishies.js';
+import { playDesigns } from '../designs.js';
 import { Squishy } from '../squishy.js';
 import { shuffle, clamp } from '../util.js';
 
@@ -20,7 +20,7 @@ export function start(app) {
   const claw = { x: 0.6, to: 0.6, y: 0, swing: 0, swingV: 0, closed: 0, held: null, grip: 0, slipAt: 0 };
 
   function newGame() {
-    toys = shuffle(designs).slice(0, SQUISHIES).map((d, i) => ({
+    toys = shuffle(playDesigns()).slice(0, SQUISHIES).map((d, i) => ({
       s: new Squishy(d), x: 0.36 + i * 0.137 + (Math.random() - 0.5) * 0.03, y: 0, v: 0, state: 'floor',
     }));
     prizes = [];

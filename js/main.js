@@ -20,8 +20,11 @@ import * as book from './games/book.js';
 import * as cityMap from './games/city.js';
 import * as me from './games/me.js';
 import * as arcade from './games/arcade.js';
+import * as trade from './games/trade.js';
+import * as factory from './games/factory.js';
+import * as who from './games/who.js';
 
-const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book, city: cityMap, me, arcade };
+const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book, city: cityMap, me, arcade, trade, factory, who };
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d');
@@ -31,6 +34,7 @@ const bits = new Bits(look);
 
 let scene = null;
 let here = '';
+let waiting = null; // a new version of the game that's ready to use
 let outside = 'menu'; // where the top-left button takes you: the menu or the city
 let ratio = 1;
 let sharpest = 2; // drops if this device can't keep up
@@ -43,33 +47,49 @@ const app = {
   look, bits, sound, save,
   go: (name, detail) => go(name, detail),
   showCoins: () => showCoins(),
+  here: () => here,
   relayout: () => layout(),
   earnMore: () => go(outside === 'city' ? 'arcade' : 'menu'),
 
   // Picks or takes a photo. It's only ever read here on the iPad, never sent anywhere.
-  pickPhoto(done) {
+  async pickPhoto(done, most = 1200) {
+    const file = await app.pickFile('image/*');
+    if (!file) return;
+    const from = here;
+    const address = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      await new Promise((yes, no) => { image.onload = yes; image.onerror = no; image.src = address; });
+      // Big photos are shrunk straight away, so the iPad doesn't slow down.
+      const k = Math.min(1, most / Math.max(image.naturalWidth, image.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(image.naturalWidth * k));
+      c.height = Math.max(1, Math.round(image.naturalHeight * k));
+      c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+      if (here === from) done(c);
+    } catch { app.say('That picture won’t open. Try another!'); }
+    URL.revokeObjectURL(address);
+  },
+  pickFile: (accept) => new Promise((done) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = async () => {
-      const file = input.files[0];
-      if (!file) return;
-      const from = here;
-      const address = URL.createObjectURL(file);
-      try {
-        const image = new Image();
-        await new Promise((yes, no) => { image.onload = yes; image.onerror = no; image.src = address; });
-        // Big photos are shrunk straight away, so the iPad doesn't slow down.
-        const k = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(image.naturalWidth * k));
-        c.height = Math.max(1, Math.round(image.naturalHeight * k));
-        c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
-        if (here === from) done(c);
-      } catch { app.say('That picture won’t open. Try another!'); }
-      URL.revokeObjectURL(address);
-    };
+    input.accept = accept;
+    input.onchange = () => done(input.files[0]);
+    input.oncancel = () => done(null);
     input.click();
+  }),
+
+  // A box to type in. Leave out the label to hide it.
+  input(label, value, most, typed) {
+    const box = $('typing');
+    box.hidden = !label;
+    if (!label) return void box.blur();
+    box.placeholder = label;
+    box.setAttribute('aria-label', label);
+    box.maxLength = most;
+    box.value = value;
+    box.oninput = () => typed(box.value);
+    box.onkeydown = (e) => { if (e.key === 'Enter') box.blur(); };
   },
 
   say(text) { if ($('hint').textContent !== text) $('hint').textContent = text; },
@@ -159,17 +179,19 @@ function go(name, detail) {
   bits.list = [];
   app.button(null);
   app.tools(null);
+  app.input(null);
   app.say('');
   const playing = name !== 'title' && name !== 'menu';
   $('title').classList.toggle('gone', name !== 'title');
   $('menu').hidden = name !== 'menu';
   $('tray').hidden = !playing;
   $('home').hidden = !playing;
-  const back = name === 'city' ? 'menu' : outside;
+  const back = name === 'city' || name === 'who' ? 'menu' : outside;
   $('home').innerHTML = icons[back];
   $('home').setAttribute('aria-label', back === 'city' ? 'Back to the city' : 'Menu');
   $('home').onclick = () => { sound.unlock(); sound.tap(); go(back); };
   $('coins').hidden = name === 'title';
+  showUpdate();
   measure();
   scene = screens[name].start(app, detail);
   layout();
@@ -200,6 +222,7 @@ const showCoins = () => { $('coin-count').textContent = save.coins(); };
 const places = [
   { id: 'city', name: 'The city', color: '#c4ec95' },
   { id: 'store', name: 'The store', color: '#ffc6d4' },
+  { id: 'factory', name: 'Squishy Factory', color: '#ffd9b0' },
   { id: 'home', name: 'My home', color: '#ffe9a8', icon: 'house' },
   { id: 'book', name: 'My book', color: '#d6f1ff' },
   { id: 'me', name: 'My look', color: '#e6dcff', icon: 'person' },
@@ -225,6 +248,7 @@ for (const [title, list] of [['Places', places], ['Earn coins', games]]) {
   $('menu').append(h, row);
 }
 // The first time you play, you make yourself. After that, you start in the city.
+$('who').onclick = () => { sound.unlock(); sound.tap(); go('who'); };
 $('play').onclick = () => { sound.unlock(); sound.tap(); go(save.hasAvatar() ? 'city' : 'me'); };
 
 function showMute() {
@@ -274,14 +298,16 @@ for (const name of ['pointerup', 'pointercancel']) {
 
 // Stop the iPad zooming, selecting text or opening menus.
 for (const name of ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick', 'selectstart']) {
-  document.addEventListener(name, (e) => e.preventDefault());
+  document.addEventListener(name, (e) => { if (e.target !== $('typing')) e.preventDefault(); });
 }
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 
 // ---- every frame ----
 
+let played = 0; // seconds since the play time was last saved
 function step(dt) {
+  if (here !== 'title' && (played += dt) > 30) { save.addTime(played); played = 0; }
   // Small steps keep the fast, stiff fakes steady.
   const steps = Math.max(1, Math.ceil(dt * 240));
   for (const s of scene.squishies?.() || []) for (let i = 0; i < steps; i++) s.update(dt / steps);
@@ -324,12 +350,35 @@ document.querySelector('meta[name=theme-color]').content = look.css.theme;
 if (navigator.standalone === false) $('note').textContent = 'Tap Share, then Add to Home Screen, so your coins stay in one place.';
 showMute();
 go('title');
-save.load().then(() => { showCoins(); $('play').disabled = false; });
+save.load().then(() => {
+  showCoins();
+  $('play').disabled = $('who').disabled = false;
+  const name = save.players().find((p) => p.slot === save.current())?.name;
+  if (name) $('who').textContent = `${name} is playing. Swap?`;
+});
 window.addEventListener('resize', () => { letGoOfEverything(); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) letGoOfEverything(); });
 requestAnimationFrame(frame);
 
+// ---- playing without Wi-Fi ----
+// The service worker (sw.js) keeps a copy of the game on the iPad. When there's a new
+// version, a button shows up, but only on the title and menu, never in the middle of a game.
+
+function showUpdate() { $('update').hidden = !(waiting && (here === 'title' || here === 'menu')); }
+const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+if ('serviceWorker' in navigator && (!local || location.search.includes('offline'))) {
+  const had = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    const check = () => { if (reg.waiting && navigator.serviceWorker.controller) { waiting = reg.waiting; showUpdate(); } };
+    check();
+    reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', check));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had || waiting) location.reload(); });
+}
+$('update').onclick = () => waiting?.postMessage('use the new one');
+
 // For testing on this computer only.
-if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+if (local) {
   window.squishyTest = { app, step, draw, go, save, get scene() { return scene; }, get here() { return here; }, get sharpest() { return sharpest; } };
 }
