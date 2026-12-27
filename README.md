@@ -10,7 +10,7 @@ Up to six people can play on one iPad. It works without Wi-Fi after the first vi
 - **Memory match:** flip cards to find matching squishies. Each win adds another pair.
 - **Painting:** copy a squishy's colours, then your painting comes alive.
 - **Claw machine:** steer, grab and carry a squishy to the chute.
-- **Squish Room** (just for fun): squeeze your squishies with your fingers, a giant hand or a press, or stretch and twist them. Squeeze too long and they pop, then puff back up.
+- **Squish Room** (just for fun): squeeze your squishies with your fingers, a giant hand or a press, or stretch and twist them. Squeeze too long and they pop! Slide the filling back in and stick on a plaster to mend them.
 - **Squishy Wash:** soap, scrub and rinse. Hot water turns squishies blue and cold turns them red.
 
 ## Run it

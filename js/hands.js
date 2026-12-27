@@ -29,7 +29,7 @@ export class Hands {
           bits.add('fluff', x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v - s.size * 2, g: s.size * 11, r: s.size * (0.05 + Math.random() * 0.12), spin: (Math.random() - 0.5) * 9, life: 0.7 + Math.random() * 0.5, color: skin ? s.popped.skin : '#fffdf8' });
         }
       },
-      mending: () => sound.mend(1.2),
+      mending: () => sound.mend(0.5),
       mended: (s) => { sound.voice('happy', s.design.voice); bits.float('heart', s.x, s.ground - s.size * 1.6, s.size); },
       ...extra,
     };

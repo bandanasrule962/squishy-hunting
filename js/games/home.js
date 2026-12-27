@@ -18,8 +18,14 @@ export function start(app) {
   const plain = hands.events();
   const events = {
     ...plain,
-    pop: (s) => { plain.pop(s); message = 'POP! Don’t worry, it puffs back up.'; hint(); },
-    mended: (s) => { plain.mended(s); message = 'Good as new! Don’t squeeze for too long…'; hint(); },
+    pop: (s) => {
+      plain.pop(s);
+      save.popped(toys.find((t) => t.s === s).owned.id);
+      message = 'POP! Tap it to mend it.';
+      hint();
+    },
+    // Tapping a flat one takes it to be mended. The short wait is so wild squeezing doesn't whisk you away.
+    poke: (s) => { if (s.popped.t > 0.8) app.go('room', { mend: toys.find((t) => t.s === s).owned.id }); },
   };
 
   const all = () => save.owned().filter((o) => designOf(o.design));
@@ -32,7 +38,7 @@ export function start(app) {
       owned,
       s: new Squishy(designOf(owned.design), { fakeness: owned.fake, round: owned.fake >= 1 ? 1 : fakesCopyFacesFromRound, events }),
     }));
-    toys.forEach((t) => { t.s.canPop = true; });
+    toys.forEach((t) => { t.s.canPop = true; if (save.isPopped(t.owned)) t.s.goFlat(); });
     trouble(true);
     arrows();
     hint();
@@ -68,7 +74,8 @@ export function start(app) {
       return app.button('Squeeze more', 'back', 'quiet', () => { mode = 'squeeze'; hint(); });
     }
     const sad = toys.some((t) => t.s.droopTo);
-    app.say(message || (sad ? 'Oh no, a fake is making them sad! Squeeze to find it.' : 'Your squishies! Squeeze away!'));
+    const flat = toys.some((t) => t.s.popped);
+    app.say(message || (flat ? 'Oh no, one popped! Tap it to mend it.' : sad ? 'Oh no, a fake is making them sad! Squeeze to find it.' : 'Your squishies! Squeeze away!'));
     app.button('Toss out a fake', 'bin', sad ? 'glow' : 'quiet', () => { mode = 'find'; message = ''; hint(); });
   }
 

@@ -17,10 +17,10 @@ export const pressure = {
   pop: [1.02, 1.25], // somewhere in here it pops. You never know exactly when!
 };
 
-// What happens after a pop. For now it always puffs back together, so nothing is lost.
-// (Still to decide: mend it yourself, or lose it for good.)
+// What happens after a pop. It stays flat until someone mends it in the Squish Room:
+// slide the filling back in, then stick on a plaster. It waits as long as it takes, so nothing is lost.
 export const afterPop = {
-  flat: 2.4, // seconds it stays flat
-  puff: 1.2, // seconds to puff back up
-  plaster: 14, // seconds it wears a sticking plaster
+  blobs: 5, // how many blobs of filling to slide back in (up to 6)
+  plump: 0.82, // how plump it is with all its filling in, before the plaster goes on
+  patch: 14, // seconds it wears the plaster afterwards
 };

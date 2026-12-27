@@ -51,7 +51,7 @@ export function start(app) {
   // Some of your squishies come out to play in the park, the ones you made first.
   // When the book is full, there's a party all over the city.
   const party = designs.every((d) => save.book().has(d.id));
-  const mineFirst = shuffle(save.owned().filter((o) => !o.fake && designOf(o.design))).sort((a, b) => (b.made ? 1 : 0) - (a.made ? 1 : 0));
+  const mineFirst = shuffle(save.owned().filter((o) => !o.fake && !save.isPopped(o) && designOf(o.design))).sort((a, b) => (b.made ? 1 : 0) - (a.made ? 1 : 0));
   const friends = [...new Set(mineFirst.map((o) => o.design))].slice(0, party ? 24 : 5).map((design) => {
     const s = new Squishy(designOf(design));
     const f = { s, wait: Math.random() * 2, hop: 0, party };

@@ -174,6 +174,17 @@ export function find(thing) {
 // Squishies you've owned stay in this list for ever, even after they leave.
 // `gone` marks the ones that left, so two iPads can agree about it later.
 export const owned = () => state.owned.filter((o) => !o.gone);
+// Popped squishies stay popped until they're mended. Both times are kept, so two iPads can agree.
+export const isPopped = (o) => (o.popped || 0) > (o.mended || 0);
+export const popped = (id) => mark(id, 'popped');
+export const mended = (id) => mark(id, 'mended');
+function mark(id, what) {
+  const o = state.owned.find((k) => k.id === id);
+  if (!o) return;
+  o[what] = Math.max(Date.now(), (o.popped || 0) + 1, (o.mended || 0) + 1);
+  write();
+}
+
 // The book counts every real squishy you've ever had. Fakes and home-made ones don't count.
 export const book = (from = state) => new Set((from.owned || []).filter((o) => !o.fake && !o.made).map((o) => o.design));
 

@@ -4,6 +4,7 @@
 // It's safe because nothing is ever simply overwritten:
 //   coins, plays, time  each iPad only adds to its own totals, so the bigger one is newer
 //   squishies           never deleted, only marked as gone, so the lists can be joined
+//   pops and mends      the latest time of each is kept, so the last thing that happened wins
 
 const biggest = (a = {}, b = {}) => {
   const out = { ...a };
@@ -17,8 +18,11 @@ const joined = (a = [], b = []) => {
   const all = new Map(a.map((o) => [o.id, o]));
   for (const o of b) {
     const mine = all.get(o.id);
-    if (!mine) all.set(o.id, o);
-    else if (o.gone && !mine.gone) all.set(o.id, { ...mine, gone: o.gone, why: o.why });
+    if (!mine) { all.set(o.id, o); continue; }
+    const both = { ...mine };
+    if (o.gone && !mine.gone) Object.assign(both, { gone: o.gone, why: o.why });
+    for (const when of ['popped', 'mended']) if ((o[when] || 0) > (mine[when] || 0)) both[when] = o[when];
+    all.set(o.id, both);
   }
   return [...all.values()].sort((x, y) => (x.at || 0) - (y.at || 0));
 };

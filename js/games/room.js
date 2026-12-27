@@ -8,19 +8,29 @@ import { Hands } from '../hands.js';
 import { designOf } from '../designs.js';
 import { mix, shade } from '../colors.js';
 import { clamp } from '../util.js';
+import { Mending } from './mending.js';
 
 const INK = '#2b2140';
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 const soft = (n, most) => most * Math.tanh(n / most);
 
-export function start(app) {
+// `detail` can be { mend: id } to bring one that needs mending.
+export function start(app, detail) {
   const { save } = app;
-  const mine = [...new Set(save.owned().filter((o) => !o.fake && designOf(o.design)).map((o) => o.design))].reverse().map(designOf);
+  // One of each kind, newest first, plus every popped one.
+  const mine = [], seen = new Set();
+  for (const owned of save.owned().filter((o) => !o.fake && designOf(o.design)).reverse()) {
+    if (!save.isPopped(owned)) { if (seen.has(owned.design)) continue; seen.add(owned.design); }
+    if (owned.id === detail?.mend) mine.unshift(owned); else mine.push(owned);
+  }
   const practice = !mine.length;
-  const list = practice ? designs.filter((d) => d.rarity === 'common').slice(0, 3) : mine;
+  const list = practice ? designs.filter((d) => d.rarity === 'common').slice(0, 3) : mine.map((o) => designOf(o.design));
+  const fromHome = Boolean(detail?.mend);
+  const practicePops = new Set(); // practice ones aren't saved, so remember them here
   const hands = new Hands(app, () => [toy]);
   const plain = hands.events();
   let toy = null, at = 0;
+  let mending = null, aside = 0; // while mending, the hand and press move aside
   let way = 'hand';
   let fingers = new Map();
   let t = 0; // how far the hand or press has closed (seconds of holding)
@@ -41,10 +51,27 @@ export function start(app) {
       for (const b of blobs) if (b.a > 0.3) for (let i = 0; i < 4; i++) app.bits.add('fluff', s.x + b.x * s.size, s.ground + (b.y - 1) * s.size, { vx: (Math.random() - 0.5) * s.size * 8, vy: -Math.random() * s.size * 6, g: s.size * 11, r: s.size * (0.06 + Math.random() * 0.1), spin: 5, life: 0.9, color: '#fffdf8' });
       tired = true;
       t = 0; turn = turnV = 0; pulls = []; strain = 0; blobs = [];
-      app.say('POP! Don’t worry, it puffs back up.');
+      if (practice) practicePops.add(at); else save.popped(mine[at].id);
+      mend({ x: s.popped.x, y: s.popped.y - 1 });
+      app.say('POP! Slide the filling back in!');
     },
-    mended: (s) => { plain.mended(s); tired = fingers.size > 0; app.say(ways[way].hint); },
+    mended: (s) => { plain.mended(s); mending = null; tired = fingers.size > 0; },
   };
+
+  function mend(from) {
+    toy.popped.mending = true;
+    mending = new Mending(app, toy, { from, done: () => {
+      if (practice) practicePops.delete(at); else save.mended(mine[at].id);
+      app.say('All better! Good as new!');
+      nextButton(true);
+    } });
+  }
+
+  // After mending one from home, the way back is right there.
+  function nextButton(better) {
+    if (fromHome && better) app.button('Back home', 'house', 'glow', () => app.go('home'));
+    else app.button('Next squishy', 'forward', 'quiet', () => { bring(at + 1); nextButton(); layout(); if (!mending) app.say(practice ? 'Get your own from the store!' : `${list[at].name}! ${ways[way].hint}`); });
+  }
 
   // How open or closed the hand and the press are, from 0 to 1.
   const closed = () => smooth(t / 1.7);
@@ -171,12 +198,14 @@ export function start(app) {
     at = (n + list.length) % list.length;
     toy = new Squishy(list[at], { events });
     toy.canPop = true;
-    toy.dropIn(0);
+    mending = null;
+    if (practice ? practicePops.has(at) : save.isPopped(mine[at])) { toy.goFlat(); held = 0; aside = 1; mend(); } else toy.dropIn(0);
     reset();
   }
 
   function reset() {
     hands.held.clear();
+    mending?.letGo();
     toy.presses.clear();
     fingers = new Map();
     t = 0; turn = turnV = 0; pulls = []; strain = 0; blobs = []; tired = false;
@@ -184,16 +213,16 @@ export function start(app) {
   }
 
   function show() {
-    app.say(practice ? `Practice squishy! ${ways[way].hint}` : ways[way].hint);
+    if (!mending) app.say(practice ? `Practice squishy! ${ways[way].hint}` : ways[way].hint);
     app.tools(Object.entries(ways).map(([id, w]) => ({ id, label: w.name, icon: w.icon })), way, (id) => {
       app.markTool(way, false);
       way = id;
       app.markTool(way, true);
       reset();
-      app.say(ways[way].hint);
+      if (mending) mending.hint(); else app.say(ways[way].hint);
       layout();
     });
-    app.button('Next squishy', 'forward', 'quiet', () => { bring(at + 1); layout(); app.say(practice ? 'Get your own from the store!' : `${list[at].name}! ${ways[way].hint}`); });
+nextButton();
   }
 
   function layout() {
@@ -234,7 +263,7 @@ export function start(app) {
   const shaking = () => (toy.load > pressure.worry ? Math.sin(clock * 60) * 0.02 : 0);
 
   // The hand waits at the side, reaching in, then slides round and grips.
-  const reach = () => { const k = closed(); return [(1 - k) * 1.5 + shaking(), (1 - k) * 0.12 + 0.12]; };
+  const reach = () => { const k = closed(); return [(1 - k) * 1.5 + shaking() + aside * 14, (1 - k) * 0.12 + 0.12]; };
 
   function handBehind(ctx) {
     inUnits(ctx, () => {
@@ -314,7 +343,7 @@ export function start(app) {
 
   function drawPress(ctx) {
     inUnits(ctx, () => {
-      const y = plateAt() + shaking() * 0.5;
+      const y = plateAt() + shaking() * 0.5 - aside * 4;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 0.055;
       ctx.fillStyle = '#b9b4c6';
@@ -364,6 +393,8 @@ export function start(app) {
     update(dt) {
       clock += dt;
       held += ((toy.popped ? 0 : 1) - held) * (1 - Math.exp(-dt * (toy.popped ? 14 : 5)));
+      aside += ((toy.popped ? 1 : 0) - aside) * (1 - Math.exp(-dt * 7));
+      mending?.update(dt);
       toy.ground = shelf - toy.size * (ways[way].lift || 0) * held;
       if (way === 'fingers' || toy.dropY || toy.popped) return;
       const holding = fingers.size > 0 && !tired;
@@ -401,12 +432,13 @@ export function start(app) {
       if (way === 'hand') { handInFront(ctx); between(ctx); }
       if (way === 'press') drawPress(ctx);
       if (way === 'stretch') drawPegs(ctx);
-      if (way === 'twist') drawTwistArrows(ctx);
-      if (!squishes && !fingers.size && way !== 'twist' && !toy.dropY) app.pointHere(ctx, toy.x, toy.ground - toy.size * 0.8, toy.size, clock);
+      if (way === 'twist' && !mending) drawTwistArrows(ctx);
+      mending?.draw(ctx);
+      if (!squishes && !mending && !fingers.size && way !== 'twist' && !toy.dropY) app.pointHere(ctx, toy.x, toy.ground - toy.size * 0.8, toy.size, clock);
     },
     down(id, x, y) {
       if (toy.dropY) return;
-      if (toy.popped) { app.sound.plop(); return; }
+      if (mending) { mending.down(id, x, y); return; }
       if (way === 'fingers') { hands.down(id, x, y); return; }
       fingers.set(id, { x, y, x0: x, y0: y });
       if (fingers.size === 1) { tired = false; squishes++; app.sound.squish(toy.feel); toy.hush?.(); }
@@ -418,11 +450,13 @@ export function start(app) {
       }
     },
     move(id, x, y) {
+      if (mending) { mending.move(id, x, y); return; }
       if (way === 'fingers') { hands.move(id, x, y); return; }
       const f = fingers.get(id);
       if (f) { f.x = x; f.y = y; }
     },
     up(id) {
+      if (mending) mending.up(id);
       if (way === 'fingers') { hands.up(id); return; }
       if (!fingers.delete(id) || fingers.size) return;
       tired = false;
@@ -431,6 +465,6 @@ export function start(app) {
       toy.kick(-0.22 * toy.feel.wobble * Math.min(1, toy.load + 0.2));
       toy.hush = app.sound.puffUp(toy.feel, Math.min(1, toy.load + 0.2));
     },
-    test: { ways, bring, get toy() { return toy; }, get blobs() { return blobs; }, get t() { return t; }, set t(v) { t = v; }, get way() { return way; }, list },
+    test: { get mending() { return mending; }, ways, bring, get toy() { return toy; }, get blobs() { return blobs; }, get t() { return t; }, set t(v) { t = v; }, get way() { return way; }, list },
   };
 }

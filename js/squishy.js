@@ -331,7 +331,7 @@ export class Squishy {
 
   burst() {
     const spot = [...this.bulges].sort((a, b) => b.a - a.a)[0] || { x: 0, y: -0.4, nx: 0, ny: -1 };
-    this.popped = { t: 0, x: spot.x * 0.6, y: spot.y * 0.6, skin: spot.skin || this.skinAt(0, 0.3) };
+    this.popped = { t: 0, x: spot.x * 0.6, y: spot.y * 0.6, skin: spot.skin || this.skinAt(0, 0.3), filled: 0, plump: 0, v: 0 };
     this.presses.clear();
     this.bulges = [];
     this.dents = [];
@@ -345,14 +345,37 @@ export class Squishy {
     this.events.pop?.(this);
   }
 
-  // For now, a popped squishy always puffs back together (see afterPop in js/data/squishing.js).
-  updatePopped(dt) {
-    const p = this.popped, was = p.t;
-    p.t += dt;
-    if (was < afterPop.flat && p.t >= afterPop.flat) this.events.mending?.(this);
-    if (p.t < afterPop.flat + afterPop.puff) return;
-    this.popped = null;
+  // Already popped, like when you come home to one that still needs mending.
+  goFlat() {
+    this.popped = { t: 9, x: 0.15, y: -0.25, skin: '#ffffff', filled: 0, plump: 0, v: 0 };
+    this.dropY = 0;
+  }
+
+  // Some filling goes back in (see js/games/mending.js).
+  refill(amount) {
+    if (!this.popped) return;
+    this.popped.filled = Math.min(1, this.popped.filled + amount);
+    this.popped.v += 2.2;
+  }
+
+  // The patch goes on, and it puffs right back up.
+  stickPatch() {
+    const p = this.popped;
+    if (!p || p.patched) return;
+    p.patched = true;
     this.plaster = { x: p.x, y: p.y, t: 0 };
+    this.events.mending?.(this);
+  }
+
+  updatePopped(dt) {
+    const p = this.popped;
+    p.t += dt;
+    // Plumps up with a wobble each time.
+    const to = p.patched ? 1 : p.filled * afterPop.plump;
+    p.v += ((to - p.plump) * 190 - p.v * 11) * dt;
+    p.plump += p.v * dt;
+    if (!p.patched || p.plump < 0.995) return;
+    this.popped = null;
     this.cheer = 1.2;
     this.kick(0.5);
     this.events.mended?.(this);
@@ -360,9 +383,9 @@ export class Squishy {
 
   // How flat a popped squishy is (1 = a pancake).
   flatness() {
-    const { t } = this.popped;
+    const { t, plump } = this.popped;
     if (t < 0.09) return t / 0.09;
-    return 1 - smooth((t - afterPop.flat) / afterPop.puff) + 0.05 * Math.exp(-(t - 0.09) * 5) * Math.sin((t - 0.09) * 40);
+    return 1 - plump + 0.05 * Math.exp(-(t - 0.09) * 5) * Math.sin((t - 0.09) * 40);
   }
 
   updateDrop(dt) {
@@ -384,7 +407,7 @@ export class Squishy {
     this.droop += (this.droopTo - this.droop) * (1 - Math.exp(-dt * 1.6));
     this.cheer = Math.max(0, this.cheer - dt);
     if (this.caught) this.caught += dt;
-    if (this.plaster && (this.plaster.t += dt) > afterPop.plaster) this.plaster = null;
+    if (this.plaster && (this.plaster.t += dt) > afterPop.patch) this.plaster = null;
     this.blinkIn -= dt;
     if (this.blinkIn < -0.13) this.blinkIn = 1.6 + Math.random() * 3.4;
 
@@ -534,6 +557,7 @@ export class Squishy {
     if (this.grime) this.drawGrime(ctx);
     this.drawFace(ctx, look);
     for (const b of this.bulges) this.drawFillingFrom(ctx, b, style);
+    if (this.popped && !this.popped.patched) this.drawHole(ctx, style);
     if (this.plaster) this.drawPlaster(ctx, style);
     if (this.caught) this.drawStamp(ctx, look);
     ctx.restore();
@@ -599,15 +623,15 @@ export class Squishy {
     ctx.restore();
   }
 
-  // The filling spread out on the shelf after a pop. It gets sucked back in at the end.
+  // The filling spread out on the shelf after a pop.
   drawSplat(ctx, style) {
-    const { t } = this.popped;
-    const k = smooth(t / 0.14) * (1 - smooth((t - afterPop.flat) / (afterPop.puff * 0.7)));
+    // While it's being mended, all the filling is up on the wall instead.
+    const k = smooth(this.popped.t / 0.14) * (this.popped.mending ? 1 - smooth((this.popped.t - 0.1) / 0.25) : 1);
     if (k <= 0) return;
     ctx.save();
     ctx.translate(this.x, this.ground);
     ctx.scale(this.size, this.size);
-    const lumps = [[-1.95, 0.1], [-1.65, 0.24], [-1.2, 0.4], [-0.62, 0.52], [0.05, 0.46], [0.66, 0.54], [1.2, 0.38], [1.62, 0.25], [1.92, 0.12]];
+    const lumps = [[-1.55, 0.09], [-1.32, 0.2], [-0.98, 0.38], [-0.5, 0.52], [0.05, 0.46], [0.54, 0.54], [0.98, 0.36], [1.3, 0.21], [1.53, 0.1]];
     for (const [color, extra] of [[this.edgeColor(style), style.edge * 0.9], ['#fffdf8', 0]]) {
       ctx.fillStyle = color;
       for (const [x, r] of lumps) { ctx.beginPath(); ctx.ellipse(x * k, 0.01, (r + 0.08) * k + extra, r * k + extra, 0, Math.PI, 0); ctx.fill(); }
@@ -615,22 +639,42 @@ export class Squishy {
     ctx.restore();
   }
 
+  // Where it popped, with a bit of filling showing.
+  drawHole(ctx, style) {
+    this.within(ctx, this.popped.x, this.popped.y, () => {
+      ctx.beginPath();
+      for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = i % 2 ? 0.1 : 0.2; ctx.lineTo(Math.cos(a) * r * 1.2, Math.sin(a) * r); }
+      ctx.closePath();
+      ctx.fillStyle = '#fffdf8';
+      ctx.fill();
+      ctx.strokeStyle = this.edgeColor(style);
+      ctx.lineWidth = 0.045;
+      ctx.stroke();
+    });
+  }
+
   drawPlaster(ctx, style) {
     const { x, y, t } = this.plaster;
     this.within(ctx, x, y, () => {
-      ctx.globalAlpha = smooth(t / 0.3) * (1 - smooth((t - afterPop.plaster + 1) / 1));
-      ctx.strokeStyle = this.edgeColor(style);
-      ctx.lineWidth = 0.035;
-      for (const turn of [0.7, -0.7]) {
-        ctx.save();
-        ctx.rotate(turn);
-        ctx.fillStyle = '#ffd9b5';
-        ctx.beginPath(); ctx.roundRect(-0.27, -0.085, 0.54, 0.17, 0.08); ctx.fill(); ctx.stroke();
-        ctx.restore();
-      }
-      ctx.fillStyle = '#ffeedd';
-      ctx.fillRect(-0.07, -0.07, 0.14, 0.14);
+      ctx.globalAlpha = smooth(t / 0.12) * (1 - smooth((t - afterPop.patch + 1) / 1));
+      const k = 1 + 0.5 * Math.exp(-t * 9);
+      ctx.scale(k, k);
+      this.drawPatchShape(ctx, this.edgeColor(style));
     });
+  }
+
+  drawPatchShape(ctx, ink) {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 0.035;
+    for (const turn of [0.7, -0.7]) {
+      ctx.save();
+      ctx.rotate(turn);
+      ctx.fillStyle = '#ffd9b5';
+      ctx.beginPath(); ctx.roundRect(-0.27, -0.085, 0.54, 0.17, 0.08); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#ffeedd';
+    ctx.fillRect(-0.07, -0.07, 0.14, 0.14);
   }
 
   // Creases across the middle when it's being wrung out like a towel.
@@ -861,6 +905,8 @@ export class Squishy {
 
   face() {
     const rest = { eyes: this.blinkIn < 0 ? 'blink' : 'open', mouth: this.design.face?.mouth };
+    if (this.popped?.patched) return { eyes: 'arc', mouth: 'smile' };
+    if (this.popped?.filled > 0.5) return { eyes: 'worried', mouth: 'wavy' };
     if (this.caught || this.popped) return { eyes: 'dizzy', mouth: 'wavy' };
     if (this.cheer) return { eyes: 'arc', mouth: 'laugh' };
     if (this.sad) return { eyes: 'worried', mouth: 'frown' };

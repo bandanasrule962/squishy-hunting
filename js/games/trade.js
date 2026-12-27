@@ -34,7 +34,7 @@ export function start(app, id = 'reginald') {
 
   // Home-made squishies stay home: they're too special to swap.
   function refill() {
-    choices = save.owned().filter((o) => !o.made && designOf(o.design));
+    choices = save.owned().filter((o) => !o.made && !save.isPopped(o) && designOf(o.design));
     at = clamp(at, 0, Math.max(0, choices.length - 1));
     yours = choices.length ? make(choices[at]) : null;
   }
@@ -56,6 +56,11 @@ export function start(app, id = 'reginald') {
       return app.button('Earn coins', 'coin', 'glow', () => app.earnMore());
     }
     if (mode === 'done') return undefined;
+    if (!choices.length && save.owned().some((o) => !o.made && save.isPopped(o))) {
+      app.say('Mend your popped squishy first!');
+      app.tools(null);
+      return app.button('Squish Room', 'room', 'glow', () => app.go('room', { mend: save.owned().find((o) => !o.made && save.isPopped(o)).id }));
+    }
     if (!choices.length) {
       app.say('You need a squishy to swap!');
       app.tools(null);
