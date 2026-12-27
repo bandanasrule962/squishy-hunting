@@ -1,0 +1,7 @@
+# Never publish: the design brief, photos, saves, backups, codes
+private/
+*.squishysave
+*backup*.json
+.env*
+.claude/
+.DS_Store

@@ -1,0 +1,74 @@
+:root {
+  /* These are replaced by the chosen look in js/looks.js */
+  --ink: #2b2140; --panel: #fff; --button: #ffd02e; --buttonInk: #2b2140; --buttonEdge: #2b2140;
+  --theme: #fff7e2; --font: system-ui, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; position: fixed; inset: 0;
+  background: var(--theme); color: var(--ink); font-family: var(--font);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+}
+[hidden] { display: none !important; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 4px solid var(--ink); outline-offset: 4px; }
+svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg .solid { fill: currentColor; }
+
+.big {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45em; min-height: 68px;
+  padding: .45em 1.25em; border-radius: 999px; font-size: 27px; font-weight: 800;
+  background: var(--button); color: var(--buttonInk); box-shadow: 0 6px 0 var(--buttonEdge);
+  transition: transform .08s, box-shadow .08s;
+}
+.big:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--buttonEdge); }
+.big.quiet { background: var(--panel); color: var(--ink); }
+.glow { animation: glow 1.3s ease-in-out infinite alternate; }
+@keyframes glow {
+  from { filter: drop-shadow(0 0 2px var(--button)); }
+  to { filter: drop-shadow(0 0 16px var(--button)) brightness(1.06); }
+}
+
+#bar {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right));
+  display: flex; justify-content: flex-end; align-items: center; pointer-events: none; z-index: 3;
+}
+.round, .chip { background: var(--panel); box-shadow: 0 3px 0 rgba(0, 0, 0, .16); font-size: 25px; font-weight: 800; height: 60px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
+.round { width: 60px; padding: 0; pointer-events: auto; }
+.chip { padding: 0 20px 0 16px; gap: 8px; margin-right: auto; font-variant-numeric: tabular-nums; }
+#mute .off, #mute[aria-pressed="true"] .on { display: none; }
+#mute[aria-pressed="true"] .off { display: block; }
+
+#tray {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none;
+  padding: 0 calc(20px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+}
+#tray button { pointer-events: auto; }
+#hint { margin: 0; padding: .4em 1em; border-radius: 22px; font-size: 25px; font-weight: 700; line-height: 1.25; background: var(--panel); text-wrap: balance; }
+
+#title {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: clamp(12px, 3vh, 34px); padding: 52vh 24px 0; text-align: center; transition: opacity .3s; pointer-events: none;
+}
+#title:not(.gone) #play { pointer-events: auto; }
+#title.gone { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+h1 { margin: 0; font-size: clamp(24px, 4.6vmin, 42px); font-weight: 700; line-height: 1.15; }
+h1 span, h1 strong { display: block; }
+h1 strong { font-size: 2.35em; font-weight: 900; line-height: 1.02; margin: .08em 0 .12em; letter-spacing: -.01em; }
+#play { font-size: clamp(24px, 4.4vmin, 36px); min-height: clamp(56px, 10vmin, 88px); padding: 0 1.6em; }
+#title small { font-size: 17px; font-weight: 600; }
+
+@media (orientation: landscape) {
+  #tray { flex-direction: row; justify-content: center; gap: 22px; }
+}
+@media (max-width: 480px), (max-height: 480px) {
+  .big { font-size: 21px; min-height: 56px; }
+  #hint { font-size: 19px; }
+  .round, .chip { height: 48px; font-size: 20px; }
+  .round { width: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .glow { animation: none; filter: drop-shadow(0 0 10px var(--button)); } }

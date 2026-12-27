@@ -1,0 +1,13 @@
+{
+  "name": "The World of Squishy Hunting and Other Stuff",
+  "short_name": "Squishy Hunting",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff7e2",
+  "theme_color": "#fff7e2",
+  "icons": [
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
