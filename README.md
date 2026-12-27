@@ -2,7 +2,13 @@
 
 A squishy-collecting web game, designed for iPad.
 
-**So far: the squeeze.** Three squishies and one fake sit on a shelf. Press, hold, drag and let go. Real ones squash softly and puff up slowly. The fake looks the same but feels wrong.
+**So far: five mini games.** Every try earns coins, which are saved on the iPad.
+
+- **Spot the fake:** squeeze four squishies. One looks right but feels wrong.
+- **Memory match:** flip cards to find matching squishies.
+- **Painting:** copy a squishy's colours, then your painting comes alive.
+- **Claw machine:** steer, grab and carry a squishy to the chute.
+- **Squishy Wash:** soap, scrub and rinse. Hot water turns squishies blue and cold turns them red.
 
 ## Run it
 
@@ -21,6 +27,8 @@ Then open http://localhost:8417.
 | How squishies and fakes feel | `js/data/textures.js` |
 | Squishies, families, colours and faces | `js/data/squishies.js` |
 | The look (`sticker`, `candy` or `night`) | `chosenLook` in `js/looks.js`, or add `?look=candy` to the address |
+| Mini game names, colours and coins | `js/data/games.js` |
+| One mini game | its file in `js/games/` |
 | Sounds (all made in code) | `js/sound.js` |
 
 ## Art

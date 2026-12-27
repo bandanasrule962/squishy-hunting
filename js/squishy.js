@@ -6,40 +6,14 @@
 import { emotes, families } from './data/squishies.js';
 import { feelOf, fakesCopyFacesFromRound } from './data/textures.js';
 import { drawEyes, drawMouth } from './faces.js';
-import { shade, alpha } from './colors.js';
+import { shade, alpha, mix } from './colors.js';
+import { shapesOf, skinBox } from './shapes.js';
+import { drawBent, GRID } from './warp.js';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 const softLimit = (n, max) => max * Math.tanh(n / max);
 const DENT_SIZE = 0.42;
-
-// Joins points with a smooth curve.
-function curve(pts, closed) {
-  const out = [];
-  const n = pts.length;
-  const at = (i) => (closed ? pts[(i + n) % n] : pts[clamp(i, 0, n - 1)]);
-  const last = closed ? n : n - 1;
-  for (let i = 0; i < last; i++) {
-    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    for (let s = 0; s < 6; s++) {
-      const t = s / 6, t2 = t * t, t3 = t2 * t;
-      out.push([0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3)));
-    }
-  }
-  if (!closed) out.push(pts[n - 1]);
-  return out;
-}
-
-const shapeCache = new Map();
-function shapesOf(design) {
-  if (!shapeCache.has(design.id)) {
-    shapeCache.set(design.id, {
-      body: curve(design.body, true),
-      parts: design.parts.map((p) => (p.pts ? { ...p, pts: curve(p.pts, p.kind === 'shape') } : p)),
-    });
-  }
-  return shapeCache.get(design.id);
-}
 
 export class Squishy {
   constructor(design, { fakeness = 0, round = 1, events = {} } = {}) {
@@ -71,6 +45,11 @@ export class Squishy {
     this.content = 0; this.sad = 0; this.cheer = 0;
     this.caught = 0;
     this.crinkle = null;
+    this.still = false; // true = hold still while being painted
+    this.skin = null; // painted layers that replace the built-in colours
+    this.tail = null; // painted tail colour
+    this.grime = null; // mud and foam layers on top
+    this.tint = null; // { color, amount } from hot or cold water
     this.dropY = 0; this.dropV = 0; this.dropWait = 0; this.landed = 99;
   }
 
@@ -94,11 +73,12 @@ export class Squishy {
     return { x: (u.x - this.lean.x * Math.pow(h, 1.4)) / sx, y: 1 - (1 - u.y + this.lean.y * h) / sy };
   }
 
-  press(id, px, py) {
+  // force below 1 is a gentle touch, like a brush.
+  press(id, px, py, force = 1) {
     const u = this.toUnit(px, py);
     const b = this.toBody(u);
-    this.presses.set(id, { x: u.x, y: u.y, x0: u.x, y0: u.y, h: clamp((1 - b.y) / 2, 0.3, 1), body: b, trail: b, t: 0 });
-    this.kick(0.12 * this.feel.wobble);
+    this.presses.set(id, { x: u.x, y: u.y, x0: u.x, y0: u.y, h: clamp((1 - b.y) / 2, 0.3, 1), body: b, trail: b, t: 0, force });
+    this.kick(0.12 * this.feel.wobble * force);
     this.deepest = 0;
     if (this.presses.size === 1) {
       this.emote = null;
@@ -117,7 +97,7 @@ export class Squishy {
     p.body = this.toBody(u);
     const gone = Math.hypot(p.body.x - p.trail.x, p.body.y - p.trail.y);
     if (gone > 0.2) {
-      if (Math.hypot(p.trail.x, p.trail.y) < 1.2) this.dents.push({ ...p.trail, depth: 0.55 * this.feel.give });
+      if (Math.hypot(p.trail.x, p.trail.y) < 1.2) this.dents.push({ ...p.trail, depth: 0.55 * this.feel.give * p.force });
       if (this.dents.length > 14) this.dents.shift();
       p.trail = p.body;
       this.events.smear?.(this);
@@ -138,7 +118,7 @@ export class Squishy {
 
   kick(amount) { this.wobV += amount * 2 * Math.PI * this.feel.hz; }
 
-  depthOf(p) { return this.feel.give * (0.55 + 0.45 * (1 - Math.exp(-p.t / this.feel.sink))); }
+  depthOf(p) { return p.force * this.feel.give * (0.55 + 0.45 * (1 - Math.exp(-p.t / this.feel.sink))); }
 
   // ---- movement ----
 
@@ -237,6 +217,7 @@ export class Squishy {
   // ---- bending ----
 
   scale() {
+    if (this.still) return { sx: 1, sy: 1 };
     const breathe = this.presses.size ? 0 : Math.sin(this.time * 1.7) * 0.012;
     const land = this.landed < 1.5 ? 0.24 * Math.exp(-4.5 * this.landed) * Math.cos(15 * this.landed) : 0;
     const fall = this.dropY ? -0.12 : 0;
@@ -320,26 +301,53 @@ export class Squishy {
     this.drawParts(ctx, 'back', style);
     ctx.beginPath();
     this.trace(ctx, this.shapes.body);
-    ctx.fillStyle = this.bodyFill(ctx, style);
+    ctx.fillStyle = this.skin ? '#ffffff' : this.bodyFill(ctx, style);
     ctx.fill();
 
     ctx.save();
     ctx.clip();
-    this.drawParts(ctx, 'in', style);
-    this.drawShading(ctx, style);
+    if (this.skin) this.skin.forEach((layer) => this.warp(ctx, layer));
+    else this.drawParts(ctx, 'in', style);
+    if (!this.still) this.drawShading(ctx, style);
     this.drawDents(ctx);
     this.drawCrinkle(ctx, style);
     ctx.restore();
 
     this.drawOutline(ctx, style);
     this.drawParts(ctx, 'front', style);
-    if (style.kind !== 'sticker') this.drawShine(ctx, style);
+    if (style.kind !== 'sticker' && !this.still) this.drawShine(ctx, style);
+    if (this.grime) this.drawGrime(ctx);
     this.drawFace(ctx, look);
     if (this.caught) this.drawStamp(ctx, look);
     ctx.restore();
   }
 
-  color(name) { return this.design.colors[name] || this.design.colors.base; }
+  color(name) {
+    const c = this.design.colors[name] || this.design.colors.base;
+    return this.tint ? mix(c, this.tint.color, this.tint.amount) : c;
+  }
+
+  // Bends a flat picture to match the squash.
+  warp(ctx, picture) {
+    const { x, y, size } = skinBox;
+    if (this.still) {
+      ctx.drawImage(picture, this.x + x * this.size, this.ground + (y - 1) * this.size, size * this.size, size * this.size);
+      return;
+    }
+    const grid = [];
+    for (let j = 0; j <= GRID; j++) for (let i = 0; i <= GRID; i++) grid.push(this.toScreen(x + (i / GRID) * size, y + (j / GRID) * size));
+    drawBent(ctx, picture, grid);
+  }
+
+  drawGrime(ctx) {
+    ctx.save();
+    ctx.beginPath();
+    this.trace(ctx, this.shapes.body);
+    for (const p of this.shapes.parts) if (p.layer === 'front') this.trace(ctx, p.pts);
+    ctx.clip();
+    for (const layer of this.grime) this.warp(ctx, layer);
+    ctx.restore();
+  }
 
   bodyFill(ctx, style) {
     const S = this.size, base = this.color('base');
@@ -437,12 +445,20 @@ export class Squishy {
           ctx.lineWidth = (p.width + style.edge * 2) * S;
           ctx.stroke();
         }
-        ctx.strokeStyle = this.color(p.stroke);
+        ctx.strokeStyle = this.skin ? this.tail || '#ffffff' : this.color(p.stroke);
         ctx.lineWidth = p.width * S;
         ctx.stroke();
       } else {
-        ctx.fillStyle = this.color(p.fill);
+        ctx.fillStyle = this.skin ? '#ffffff' : this.color(p.fill);
         ctx.fill();
+        if (this.skin) {
+          ctx.save();
+          ctx.clip();
+          this.skin.forEach((layer) => this.warp(ctx, layer));
+          ctx.restore();
+          ctx.beginPath();
+          this.trace(ctx, p.pts);
+        }
         if (style.kind === 'sticker' && !p.plain) {
           ctx.strokeStyle = layer === 'front' ? style.ink : alpha(style.ink, 0.28);
           ctx.lineWidth = style.edge * S * 0.8;

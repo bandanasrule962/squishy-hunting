@@ -195,3 +195,31 @@ export function oops() {
   tone({ dur: 0.18, freqs: [392, 370], type: 'triangle', gain: 0.13 });
   tone({ dur: 0.28, freqs: [330, 300], type: 'triangle', gain: 0.13, delay: 0.16 });
 }
+
+export function coins(count) {
+  if (!ready()) return;
+  for (let i = 0; i < Math.min(8, count); i++) tone({ dur: 0.16, freqs: [1180 + i * 45, 1580 + i * 45], type: 'triangle', gain: 0.09, delay: 0.15 + i * 0.07 });
+}
+
+export function flip() {
+  if (ready()) noise({ dur: 0.1, freqs: [900, 2400], q: 0.9, gain: 0.25 });
+}
+
+// Short sounds that repeat while you rub or spray.
+export function rub(tool) {
+  if (!ready()) return;
+  if (tool === 'soap') noise({ dur: 0.16, freqs: [vary(500, 0.3), vary(900, 0.3)], q: 4, gain: 0.5, attack: 0.04, flutter: 22 });
+  else if (tool === 'brush') noise({ dur: 0.11, freqs: [vary(1900, 0.2), vary(1300, 0.2)], q: 1.4, gain: 0.32, attack: 0.03 });
+  else if (tool === 'paint') noise({ dur: 0.14, freqs: [vary(700, 0.3), vary(500, 0.3)], q: 1, gain: 0.16, attack: 0.05 });
+  else noise({ dur: 0.24, freqs: [vary(1500), vary(1300)], q: 0.5, gain: 0.2, attack: 0.09 });
+}
+
+export function motor() {
+  if (ready()) tone({ dur: 0.13, freqs: [vary(150, 0.04), 145], type: 'triangle', gain: 0.1, attack: 0.03 });
+}
+
+export function clunk() {
+  if (!ready()) return;
+  tone({ dur: 0.1, freqs: [240, 130], type: 'square', gain: 0.07 });
+  noise({ dur: 0.04, freqs: [1600, 900], q: 2, gain: 0.3 });
+}

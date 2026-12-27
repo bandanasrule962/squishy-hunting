@@ -20,7 +20,7 @@ export const families = {
   pillows: { name: 'Mellow Pillows', texture: 'marshmallow' },
 };
 
-export const designs = [
+const originals = [
   {
     id: 'blobs-01-a',
     family: 'blobs',
@@ -88,6 +88,24 @@ export const designs = [
       { kind: 'shape', layer: 'front', plain: true, pts: [[0, -0.95], [0.16, -0.98], [0.06, -1.06], [0.03, -1.14], [-0.03, -1.14], [-0.06, -1.06], [-0.16, -0.98]], fill: 'leaf' },
     ],
   },
+];
+
+// More colours of the same design. Each one is its own design with its own permanent id.
+const recolours = [
+  { id: 'blobs-01-b', of: 'blobs-01-a', name: 'Grape Gloop', colors: { base: '#a986ff', accent: '#ddd0ff', detail: '#7450d8' } },
+  { id: 'blobs-01-c', of: 'blobs-01-a', name: 'Berry Gloop', colors: { base: '#ff7fae', accent: '#ffd0e0', detail: '#d94a80' } },
+  { id: 'kitties-01-b', of: 'kitties-01-a', name: 'Misty Snoozle', colors: { base: '#9db7d9', accent: '#eef5ff', detail: '#64809f' } },
+  { id: 'kitties-01-c', of: 'kitties-01-a', name: 'Midnight Snoozle', colors: { base: '#76699c', accent: '#d8cdf2', detail: '#4a3f70' } },
+  { id: 'cakes-01-b', of: 'cakes-01-a', name: 'Choccy Puffcake', colors: { base: '#c98a5b', accent: '#7a4a35', detail: '#94592f' } },
+  { id: 'cakes-01-c', of: 'cakes-01-a', name: 'Minty Puffcake', colors: { base: '#fff0b8', accent: '#7fdcc4', detail: '#dcb95a' } },
+];
+
+export const designs = [
+  ...originals,
+  ...recolours.map(({ of, colors, ...rest }) => {
+    const first = originals.find((d) => d.id === of);
+    return { ...first, ...rest, colors: { ...first.colors, ...colors } };
+  }),
 ];
 
 // Squish faces. `bits` are the little things that float up.

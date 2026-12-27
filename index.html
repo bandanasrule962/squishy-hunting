@@ -17,29 +17,32 @@
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <canvas id="stage" aria-label="A shelf of squishies to squeeze"></canvas>
+  <canvas id="wall" aria-hidden="true"></canvas>
+  <canvas id="stage" aria-label="The game"></canvas>
 
   <header id="bar">
-    <div id="found" class="chip" hidden aria-label="Fakes found">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
-      <span id="found-count">0</span>
-    </div>
+    <button id="home" class="round" aria-label="All games" hidden></button>
+    <div id="coins" class="chip" hidden aria-label="Coins"><i class="coin"></i><span id="coin-count">0</span></div>
     <button id="mute" class="round" aria-label="Sound" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9h4l5-4.5v15L8 15H4z"/><g class="on"><path d="M16 9.2a4 4 0 010 5.6"/><path d="M18.6 6.6a8 8 0 010 10.8"/></g><path class="off" d="M16.5 9.5l5 5m0-5l-5 5"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M4 9h4l5-4.5v15L8 15H4z"/><g class="on"><path d="M16 9.200a4 4 0 010 5.600"/><path d="M18.600 6.600a8 8 0 010 10.800"/></g><path class="off" d="M16.500 9.500l5 5m0-5l-5 5"/></svg>
     </button>
   </header>
 
+  <nav id="menu" aria-label="Pick a game" hidden></nav>
+
   <footer id="tray" hidden>
     <p id="hint" role="status"></p>
-    <button id="action" class="big"></button>
+    <div id="tools" hidden></div>
+    <button id="action" class="big" hidden></button>
   </footer>
 
   <main id="title">
     <h1><span>The World of</span> <strong>Squishy Hunting</strong> <span>and Other Stuff</span></h1>
     <button id="play" class="big glow">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M7 4.5l13 7.5-13 7.5z"/></svg>Play
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M7 4.500l13 7.500-13 7.500z"/></svg>Play
     </button>
     <small>Practice art. Real drawings coming soon!</small>
+    <small id="note"></small>
   </main>
 </body>
 </html>

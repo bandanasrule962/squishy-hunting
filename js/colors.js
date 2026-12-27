@@ -11,3 +11,9 @@ export function shade(hex, amount) {
 export function alpha(hex, a) {
   return `rgba(${parts(hex).join(',')},${a})`;
 }
+
+// t = 0 gives the first colour, t = 1 gives the second.
+export function mix(from, to, t) {
+  const b = parts(to);
+  return '#' + parts(from).map((c, i) => Math.round(c + (b[i] - c) * t).toString(16).padStart(2, '0')).join('');
+}
