@@ -14,8 +14,11 @@ import * as memory from './games/memory.js';
 import * as paint from './games/paint.js';
 import * as claw from './games/claw.js';
 import * as wash from './games/wash.js';
+import * as store from './games/store.js';
+import * as home from './games/home.js';
+import * as book from './games/book.js';
 
-const screens = { title, menu, squeeze, memory, paint, claw, wash };
+const screens = { title, menu, squeeze, memory, paint, claw, wash, store, home, book };
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
 const ctx = canvas.getContext('2d');
@@ -33,13 +36,18 @@ const fingers = new Set();
 const app = {
   W: 0, H: 0,
   area: { x: 0, y: 0, w: 0, h: 0 }, // the free space between the top bar and the buttons
-  look, bits, sound,
+  look, bits, sound, save,
+  go: (name, detail) => go(name, detail),
+  showCoins: () => showCoins(),
+  storeOpen: (id) => id === 'corner',
 
   say(text) { if ($('hint').textContent !== text) $('hint').textContent = text; },
 
+  // No label hides it. A label of false hides it but keeps its space free.
   button(label, icon, style, press) {
     const b = $('action');
-    b.hidden = !label;
+    b.hidden = !label && label !== false;
+    b.style.visibility = label === false ? 'hidden' : '';
     b.onclick = () => { sound.unlock(); sound.tap(); press?.(); };
     const key = `${label}|${icon}|${style}`;
     if (!label || b.dataset.key === key) return;
@@ -108,7 +116,7 @@ const app = {
 
 // ---- moving between screens ----
 
-function go(name) {
+function go(name, detail) {
   letGoOfEverything();
   scene?.stop?.();
   here = name;
@@ -123,7 +131,7 @@ function go(name) {
   $('home').hidden = !playing;
   $('coins').hidden = name === 'title';
   measure();
-  scene = screens[name].start(app);
+  scene = screens[name].start(app, detail);
   layout();
 }
 
@@ -148,18 +156,33 @@ function layout() {
 
 const showCoins = () => { $('coin-count').textContent = save.coins(); };
 
-$('menu').append(...games.map((g) => {
+// Places first, then the games that earn coins.
+const places = [
+  { id: 'store', name: 'The store', color: '#ffc6d4' },
+  { id: 'home', name: 'My home', color: '#ffe9a8', icon: 'house' },
+  { id: 'book', name: 'My book', color: '#d6f1ff' },
+];
+
+const tiles = (list) => list.map((g) => {
   const b = document.createElement('button');
   b.className = 'tile';
   b.style.setProperty('--tile', g.color);
-  b.innerHTML = icons[g.id];
+  b.innerHTML = icons[g.icon || g.id];
   const name = document.createElement('span');
   name.textContent = g.name;
   b.append(name);
   b.onclick = () => { sound.unlock(); sound.tap(); go(g.id); };
   return b;
-}));
-$('home').innerHTML = icons.home;
+});
+for (const [title, list] of [['Places', places], ['Earn coins', games]]) {
+  const h = document.createElement('h2');
+  h.textContent = title;
+  const row = document.createElement('div');
+  row.className = 'tiles';
+  row.append(...tiles(list));
+  $('menu').append(h, row);
+}
+$('home').innerHTML = icons.menu;
 $('home').onclick = () => { sound.unlock(); sound.tap(); go('menu'); };
 $('play').onclick = () => { sound.unlock(); sound.tap(); go('menu'); };
 
@@ -260,7 +283,7 @@ document.querySelector('meta[name=theme-color]').content = look.css.theme;
 if (navigator.standalone === false) $('note').textContent = 'Tap Share, then Add to Home Screen, so your coins stay in one place.';
 showMute();
 go('title');
-save.load().then(showCoins);
+save.load().then(() => { showCoins(); $('play').disabled = false; });
 window.addEventListener('resize', () => { letGoOfEverything(); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) letGoOfEverything(); });
 requestAnimationFrame(frame);

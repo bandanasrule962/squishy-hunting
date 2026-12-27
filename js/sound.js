@@ -201,6 +201,18 @@ export function coins(count) {
   for (let i = 0; i < Math.min(8, count); i++) tone({ dur: 0.16, freqs: [1180 + i * 45, 1580 + i * 45], type: 'triangle', gain: 0.09, delay: 0.15 + i * 0.07 });
 }
 
+export function till() {
+  if (!ready()) return;
+  tone({ dur: 0.12, freqs: [1320, 1320], type: 'triangle', gain: 0.14 });
+  tone({ dur: 0.5, freqs: [1760, 1760], type: 'triangle', gain: 0.14, delay: 0.1 });
+}
+
+// Friendly mumbling while someone talks.
+export function chatter(pitch) {
+  if (!ready()) return;
+  for (let i = 0; i < 7; i++) tone({ dur: 0.07, freqs: [vary(300 + pitch * 45, 0.18), vary(270 + pitch * 40, 0.18)], type: 'triangle', gain: 0.07, delay: i * 0.085 });
+}
+
 export function flip() {
   if (ready()) noise({ dur: 0.1, freqs: [900, 2400], q: 0.9, gain: 0.25 });
 }

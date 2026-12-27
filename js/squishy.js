@@ -43,6 +43,7 @@ export class Squishy {
     this.emoteIndex = Math.floor(Math.random() * design.emotes.length);
     this.bitsIn = 0;
     this.content = 0; this.sad = 0; this.cheer = 0;
+    this.droop = 0; this.droopTo = 0; // flat and sad because a fake is next door
     this.caught = 0;
     this.crinkle = null;
     this.still = false; // true = hold still while being painted
@@ -191,6 +192,7 @@ export class Squishy {
   updateFace(dt, held) {
     this.content = Math.max(0, this.content - dt);
     this.sad = Math.max(0, this.sad - dt);
+    this.droop += (this.droopTo - this.droop) * (1 - Math.exp(-dt * 1.6));
     this.cheer = Math.max(0, this.cheer - dt);
     if (this.caught) this.caught += dt;
     this.blinkIn -= dt;
@@ -222,7 +224,7 @@ export class Squishy {
     const land = this.landed < 1.5 ? 0.24 * Math.exp(-4.5 * this.landed) * Math.cos(15 * this.landed) : 0;
     const fall = this.dropY ? -0.12 : 0;
     const hop = this.cheer ? Math.sin(this.cheer * 12) * 0.09 * Math.min(1, this.cheer) : 0;
-    const s = this.squash + this.wob * 0.9 + (land + fall + hop + this.sad * 0.12) * 2;
+    const s = this.squash + this.wob * 0.9 + (land + fall + hop + this.sad * 0.12) * 2 + this.droop * 0.75 * Math.max(0, 1 - this.squash);
     return {
       sx: clamp(1 + 0.3 * s + this.lean.y * 0.32 - breathe * 0.5, 0.6, 1.6),
       sy: clamp(1 - 0.5 * s + breathe, 0.34, 1.6),
@@ -532,6 +534,7 @@ export class Squishy {
     if (this.caught) return { eyes: 'dizzy', mouth: 'wavy' };
     if (this.cheer) return { eyes: 'arc', mouth: 'laugh' };
     if (this.sad) return { eyes: 'worried', mouth: 'frown' };
+    if (this.droop > 0.4 && !this.presses.size) return { eyes: 'worried', mouth: 'frown' };
     if (this.frozenFace) return rest;
     if (this.emote) return this.emote;
     if (this.presses.size) return { eyes: 'wide', mouth: 'oh' };

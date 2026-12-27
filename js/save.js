@@ -3,7 +3,10 @@
 // Coins are kept as running totals per iPad ("in" and "out"), not as one number.
 // That way two iPads can be joined together later without losing anything.
 
-const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+// Add ?save=test to the address to play with a separate save.
+const slot = new URLSearchParams(location.search).get('save') || 'current';
 
 let db = null;
 let state = null;
@@ -19,13 +22,13 @@ function open() {
   return wrap(request);
 }
 
-const fresh = () => ({ id: 'current', version: 1, player: newId(), device: newId(), coins: {}, plays: {} });
+const fresh = () => ({ id: slot, version: 1, player: newId(), device: newId(), coins: {}, plays: {}, owned: [], stock: {} });
 
 export async function load() {
   state = fresh();
   try {
     db = await open();
-    const old = await wrap(db.transaction('saves').objectStore('saves').get('current'));
+    const old = await wrap(db.transaction('saves').objectStore('saves').get(slot));
     if (old) state = { ...state, ...old };
     else write();
     navigator.storage?.persist?.();
@@ -39,6 +42,38 @@ function write() {
 
 export function coins() {
   return Object.values(state?.coins || {}).reduce((sum, c) => sum + c.in - c.out, 0);
+}
+
+export const gamesPlayed = () => Object.values(state?.plays || {}).reduce((sum, n) => sum + n, 0);
+
+// Squishies you've owned stay in this list for ever, even after they leave.
+// `gone` marks the ones that left, so two iPads can agree about it later.
+export const owned = () => state.owned.filter((o) => !o.gone);
+export const book = () => new Set(state.owned.filter((o) => !o.fake).map((o) => o.design));
+
+export const stockOf = (store) => state.stock[store];
+export function setStock(store, shelf) {
+  state.stock[store] = shelf;
+  write();
+}
+
+// Pays, takes it off the shelf and brings it home, all in one save.
+export function buy(store, item, price) {
+  if (coins() < price || item.sold) return false;
+  const mine = (state.coins[state.device] ||= { in: 0, out: 0 });
+  mine.out += price;
+  item.sold = true;
+  state.owned.push({ id: item.id, design: item.design, fake: item.fake, from: store, at: Date.now() });
+  write();
+  return true;
+}
+
+export function letGo(id, why) {
+  const o = state.owned.find((k) => k.id === id);
+  if (!o || o.gone) return;
+  o.gone = Date.now();
+  o.why = why;
+  write();
 }
 
 export function earn(amount, game) {
