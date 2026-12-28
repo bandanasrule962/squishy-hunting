@@ -1,6 +1,6 @@
 // Keeps a copy of the game on the iPad, so it works without Wi-Fi.
 // The version and the file list are filled in by tools/stamp.py. Don't edit them by hand.
-const VERSION = 'ef6681e64247';
+const VERSION = 'aa7bb6942b53';
 const FILES = [
   './',
   'index.html',
