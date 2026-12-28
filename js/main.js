@@ -57,6 +57,7 @@ const app = {
     const file = await app.pickFile('image/*');
     if (!file) return;
     const from = here;
+    app.say('Opening your photo…');
     const address = URL.createObjectURL(file);
     try {
       const image = new Image();
@@ -71,12 +72,21 @@ const app = {
     } catch { app.say('That picture won’t open. Try another!'); }
     URL.revokeObjectURL(address);
   },
+  // The file box has to be on the page: Safari forgets about loose ones while you're
+  // still choosing, and then the photo never arrives.
   pickFile: (accept) => new Promise((done) => {
+    document.getElementById('picker')?.remove();
     const input = document.createElement('input');
+    input.id = 'picker';
     input.type = 'file';
     input.accept = accept;
-    input.onchange = () => done(input.files[0]);
-    input.oncancel = () => done(null);
+    input.tabIndex = -1;
+    input.setAttribute('aria-hidden', 'true');
+    input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    const finish = (file) => { input.remove(); done(file); };
+    input.onchange = () => finish(input.files[0]);
+    input.oncancel = () => finish(null);
+    document.body.append(input);
     input.click();
   }),
 
