@@ -34,6 +34,11 @@ function newDelivery(store, count) {
   const kind = pickKind(store.odds);
   const wanted = missing.filter((d) => d.rarity === kind);
   add(pick(wanted.length ? wanted : missing.length ? missing : sells));
+  // Every delivery has at least one of the real drawings, a new one if there is one.
+  if (!items.some((i) => designOf(i.design).family === 'doodles')) {
+    const doodles = sells.filter((d) => d.family === 'doodles'), fresh = doodles.filter((d) => missing.includes(d));
+    if (doodles.length) add(pick(fresh.length ? fresh : doodles));
+  }
   while (items.length < store.slots) {
     const next = pickKind(store.odds);
     const free = (d) => !items.some((i) => i.design === d.id);

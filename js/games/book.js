@@ -16,11 +16,17 @@ const placeFor = (rarity) => {
   return best ? best.name : `swaps with ${traders.find((t) => t.offers[0] === rarity).name}`;
 };
 
+const PAGE = 6; // the most squishies on a page
+
 export function start(app, first = 0) {
   const { look, save } = app;
   const have = save.book();
   const full = designs.every((d) => have.has(d.id));
-  const pages = Object.entries(families).map(([id, f]) => ({ name: f.name, list: designs.filter((d) => d.family === id) }));
+  // Big families are split over a few pages, so the cards stay big enough to squeeze.
+  const pages = Object.entries(families).flatMap(([id, f]) => {
+    const list = designs.filter((d) => d.family === id), many = Math.ceil(list.length / PAGE), each = Math.ceil(list.length / many);
+    return Array.from({ length: many }, (_, i) => ({ name: many > 1 ? `${f.name} ${i + 1}` : f.name, list: list.slice(i * each, (i + 1) * each) }));
+  });
   const mine = madeDesigns();
   for (let i = 0; i < mine.length; i += 6) pages.push({ name: 'Made by me!', list: mine.slice(i, i + 6), own: true });
   let page = Math.min(first, pages.length - 1);

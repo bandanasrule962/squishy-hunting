@@ -1,6 +1,6 @@
 // Keeps a copy of the game on the iPad, so it works without Wi-Fi.
 // The version and the file list are filled in by tools/stamp.py. Don't edit them by hand.
-const VERSION = '1fd9f43a867e';
+const VERSION = 'ef6681e64247';
 const FILES = [
   './',
   'index.html',
@@ -10,7 +10,10 @@ const FILES = [
   'js/bits.js',
   'js/colors.js',
   'js/cutout.js',
+  'js/data/cast.js',
   'js/data/city.js',
+  'js/data/cutouts.js',
+  'js/data/drawings.js',
   'js/data/games.js',
   'js/data/squishies.js',
   'js/data/squishing.js',
@@ -53,7 +56,24 @@ const FILES = [
   'js/warp.js',
   'js/worker.js',
   'icons/icon-180.png',
-  'icons/icon-512.png'
+  'icons/icon-512.png',
+  'art/bat.webp',
+  'art/bunny.webp',
+  'art/cat.webp',
+  'art/chick.webp',
+  'art/cow.webp',
+  'art/dog.webp',
+  'art/duck.webp',
+  'art/flower.webp',
+  'art/frog.webp',
+  'art/mouse.webp',
+  'art/panda.webp',
+  'art/penguin.webp',
+  'art/pig.webp',
+  'art/robot.webp',
+  'art/sloth.webp',
+  'art/stripes.webp',
+  'art/swan.webp'
 ];
 
 const name = `squishy-${VERSION}`;

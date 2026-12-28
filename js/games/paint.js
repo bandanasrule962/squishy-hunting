@@ -64,7 +64,7 @@ export function start(app) {
   }
 
   function newPicture() {
-    design = shuffle(designs.filter((d) => d.id !== design?.id))[0];
+    design = shuffle(designs.filter((d) => !d.picture && d.id !== design?.id))[0]; // drawings have no lines to colour in
     done = false;
     strokes.clear();
     model = new Squishy(design, { events: hands.events() });

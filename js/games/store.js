@@ -5,6 +5,7 @@ import { Squishy } from '../squishy.js';
 import { Hands } from '../hands.js';
 import { shelfOf, designOf, gamesUntilDelivery } from '../stock.js';
 import { drawWorker, drawBubble } from '../worker.js';
+import { pick } from '../util.js';
 
 export function start(app, id = 'corner') {
   const store = stores.find((s) => s.id === id);
@@ -19,7 +20,10 @@ export function start(app, id = 'corner') {
   let speech = '';
   let person = { x: 0, y: 0, size: 60 };
   let bubble = { x: 0, y: 0, w: 100, h: 60 };
-  const hands = new Hands(app, () => toys.map((t) => t.s));
+  const hands = new Hands(app, () => [...toys.map((t) => t.s), ...(helper ? [helper] : [])]);
+  // One of the drawings can work here. You can squeeze them too.
+  const helper = store.worker.design ? new Squishy(designOf(store.worker.design), { events: hands.events() }) : null;
+  let hopIn = 0;
 
   shelf.items.forEach((item, i) => {
     if (item.sold) return;
@@ -113,7 +117,10 @@ export function start(app, id = 'corner') {
     if (wide) {
       const k = Math.min(band.w * 0.3, area.h * 0.17);
       person = { x: band.w * 0.46, y: area.y + area.h * 0.9, size: k };
-      bubble = { x: band.w * 0.12, y: person.y - k * 2.05 - area.h * 0.3, w: band.w * 0.86, h: area.h * 0.28, down: true };
+      bubble = area.h < 300 // on a sideways phone there's more room next to the worker
+        ? { x: person.x + k * 1.25, y: person.y - k * 2.4, w: band.w - person.x - k * 0.9, h: k * 2 }
+        : { x: band.w * 0.12, y: person.y - k * 2.05 - area.h * 0.3, w: band.w * 0.86, h: area.h * 0.28, down: true };
+      if (area.h < 300) { person.x = band.w * 0.24; bubble.x = person.x + k * 1.4; bubble.w = band.w - bubble.x; }
       shelves.push({ x: 16, y: person.y, w: band.w - 24, t: thick });
     } else {
       const k = band.h * 0.5;
@@ -121,6 +128,7 @@ export function start(app, id = 'corner') {
       shelves.push({ x: person.x - k * 1.1, y: person.y, w: k * 2.2, t: k * 0.16 });
       bubble = { x: person.x + k * 1.35, y: area.y, w: W - person.x - k * 1.35 - 24, h: band.h * 0.86 };
     }
+    helper?.place(person.x, person.y, person.size * 0.98);
     app.paintWall(shelves);
   }
 
@@ -159,10 +167,15 @@ export function start(app, id = 'corner') {
 
   return {
     layout,
-    squishies: () => toys.map((t) => t.s),
-    update(dt) { clock += dt; talking = Math.max(0, talking - dt); },
+    squishies: () => [...toys.map((t) => t.s), ...(helper ? [helper] : [])],
+    update(dt) {
+      clock += dt;
+      talking = Math.max(0, talking - dt);
+      if (helper && talking && (hopIn -= dt) < 0) { hopIn = 0.32; helper.kick(0.28); } // jiggles while it talks
+    },
     draw(ctx) {
-      drawWorker(ctx, person.x, person.y, person.size, store.worker, { talking, clock });
+      if (helper) helper.draw(ctx, look);
+      else drawWorker(ctx, person.x, person.y, person.size, store.worker, { talking, clock });
       drawBubble(ctx, speech, bubble.x, bubble.y, bubble.w, bubble.h, look, bubble.down);
       for (const t of toys) {
         t.s.draw(ctx, look, t === chosen ? 0.8 : 0);
@@ -172,6 +185,7 @@ export function start(app, id = 'corner') {
     down(finger, x, y) {
       const s = hands.down(finger, x, y);
       if (!s) return;
+      if (s === helper) return void talk(pick(store.worker.says));
       chosen = toys.find((t) => t.s === s);
       bought = false;
       hint();

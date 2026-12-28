@@ -1,6 +1,8 @@
 // People drawn in code: store workers now, and anyone else later.
 // (x, ground) is the middle of the bottom edge and `size` is about half a head-and-shoulders tall.
 
+import { clamp } from './util.js';
+
 export function drawWorker(ctx, x, ground, size, person, { talking = 0, clock = 0 } = {}) {
   const ink = '#2b2140';
   const shape = (fill, draw) => {
@@ -64,15 +66,15 @@ export function drawWorker(ctx, x, ground, size, person, { talking = 0, clock = 
 export function drawBubble(ctx, text, x, y, w, h, look, down = false) {
   if (!text) return;
   ctx.save();
-  let size = Math.min(30, h * 0.3), lines;
-  for (; size > 12; size -= 1) {
+  let size = clamp(h * 0.3, 12, 30), lines;
+  for (;; size -= 1) {
     ctx.font = `700 ${size}px ${look.font}`;
     lines = [''];
     for (const word of text.split(' ')) {
       const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
       if (ctx.measureText(longer).width > w - 36 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = longer;
     }
-    if (lines.length * size * 1.25 < h - 20) break;
+    if (size <= 12 || lines.length * size * 1.25 < h - 20) break;
   }
   const tall = lines.length * size * 1.25 + 26;
   const wide = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 40;

@@ -2,7 +2,7 @@
 
 A squishy-collecting web game, designed for iPad.
 
-**So far:** earn coins in five mini games, squish your squishies every way you can in the Squish Room, squeeze before you buy, and collect all 40 squishies. Walk or drive around the city, visit two stores (and find the secret one), swap with two cheeky traders, and look like yourself with a photo or a drawn face. Turn a drawing on paper into a squishy of your own. If a fake gets home, the squishies next to it go flat and sad until you toss it out.
+**So far:** earn coins in five mini games, squish your squishies every way you can in the Squish Room, squeeze before you buy, and collect all 57 squishies, 17 of them made from real drawings. Walk or drive around the city, visit two stores (and find the secret one), swap with two cheeky traders, and look like yourself with a photo or a drawn face. Turn a drawing on paper into a squishy of your own. If a fake gets home, the squishies next to it go flat and sad until you toss it out.
 
 Up to six people can play on one iPad. It works without Wi-Fi after the first visit. Everything is saved on the iPad, and photos and drawings never leave it unless you save a backup file yourself.
 
@@ -37,6 +37,8 @@ Then open http://localhost:8417.
 | Stores, workers, prices and deliveries | `js/data/stores.js` |
 | Traders, what they say and how tricky they are | `js/data/traders.js` |
 | How drawings are cut out | `js/cutout.js` |
+| The hand-drawn squishies | `js/data/drawings.js`, with pictures in `art/` |
+| Who works where, who's hiding, and what they say | `js/data/cast.js` |
 | One mini game or place | its file in `js/games/` |
 | Sounds (all made in code) | `js/sound.js` |
 
@@ -50,4 +52,4 @@ This updates the list of files the iPad keeps for playing without Wi-Fi. Players
 
 ## Art
 
-The squishies are **placeholders** drawn with simple shapes in code, waiting for real hand-made drawings. No AI-generated images.
+The **Doodle Pals** are real drawings, made by hand on paper and cut out by the game. Some of them also work in the shops or hide around the city (`js/data/cast.js`). The other squishies are **placeholders** drawn with simple shapes in code. No AI-generated images.

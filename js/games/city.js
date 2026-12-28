@@ -8,7 +8,9 @@ import { traders } from '../data/traders.js';
 import { designs } from '../data/squishies.js';
 import { designOf } from '../designs.js';
 import { Squishy } from '../squishy.js';
-import { drawWorker } from '../worker.js';
+import { drawWorker, drawBubble } from '../worker.js';
+import { hiding, spotCoins } from '../data/cast.js';
+import { Hands } from '../hands.js';
 
 const INK = '#2b2140';
 const door = (p) => ({ x: p.x + p.w / 2, y: p.y + 32 });
@@ -60,6 +62,35 @@ export function start(app) {
     return f;
   });
   let cheerIn = 1;
+
+  // The drawings hiding around town. Tap one to say hello.
+  const events = new Hands(app, () => []).events();
+  const hiders = hiding.map((h) => {
+    const s = new Squishy(designOf(h.design), { events });
+    const t = h.tree === undefined ? null : trees[h.tree];
+    const at = t ? { x: t.x, y: t.y - t.size - 14, sort: t.y + 1 } : { x: h.x, y: h.y, sort: h.sort || h.y };
+    s.place(at.x, at.y, 33);
+    return { ...h, ...at, s, said: 0 };
+  });
+  let chat = null; // { h, text, left }
+  const spotted = () => hiding.filter((h) => save.found(`hiding-${h.id}`)).length;
+
+  function meet(h) {
+    const first = !save.found(`hiding-${h.id}`);
+    chat = { h, text: h.says[h.said++ % h.says.length], left: 3.4 };
+    h.s.cheer = 1;
+    sound.voice('happy', h.s.design.voice);
+    if (!first) return app.say(`${h.s.design.name} says hello!`);
+    save.find(`hiding-${h.id}`);
+    save.gift(spotCoins);
+    app.showCoins();
+    const all = spotted() === hiding.length;
+    const [x, y] = [(h.x - cam.x) * S + app.W / 2, (h.y - cam.y) * S + app.area.y + app.area.h / 2];
+    app.bits.coins(x, y - 40 * S, spotCoins);
+    sound.coins(spotCoins);
+    if (all) app.party();
+    return app.say(all ? 'You found every hiding friend!' : `You found ${h.s.design.name}! ${spotted()} of ${hiding.length} hiding friends!`);
+  }
 
   function somewhere(f) {
     for (let i = 0; i < 40; i++) {
@@ -188,9 +219,10 @@ export function start(app) {
       if (driving) stepOut();
       keep();
     },
-    squishies: () => friends.map((f) => f.s),
+    squishies: () => [...friends, ...hiders].map((f) => f.s),
     update(dt) {
       clock += dt;
+      if (chat && (chat.left -= dt) < 0) chat = null;
       wander(dt);
       sinceAim += dt;
       if (flag) flag.age += dt;
@@ -209,18 +241,25 @@ export function start(app) {
       const things = [
         ...places.filter((p) => seen(p.x + p.w / 2, p.y - p.h / 2, 420)).map((p) => ({ y: p.y, draw: () => drawPlace(ctx, p, app.look.font, clock, save.found('secret')) })),
         ...friends.filter((f) => seen(f.x, f.y, 90)).map((f) => ({ y: f.y, draw: () => f.s.draw(ctx, app.look) })),
+        ...hiders.filter((h) => seen(h.x, h.y, 90)).map((h) => ({ y: h.sort, draw: () => drawHider(ctx, h, app.look) })),
         ...trees.filter((t) => seen(t.x, t.y, 120)).map((t) => ({ y: t.y, draw: () => tree(ctx, t) })),
         { y: car.y + 20, draw: () => drawCar(ctx, car, driving ? look : null, save.photo(), me.moving ? clock : 0) },
       ];
       if (!driving) things.push({ y: me.y, draw: () => drawPerson(ctx, me.x, me.y, 52, look, save.photo(), { stride: me.stride, moving: me.moving, face: me.face, clock }) });
       things.sort((p, q) => p.y - q.y).forEach((t) => t.draw());
       if (fakeAtHome) trouble(ctx, places.find((p) => p.id === 'home'), clock);
+      if (chat) {
+        const w = 330, x = clamp(chat.h.x - w * 0.4, a.x + 10, b.x - w - 10);
+        drawBubble(ctx, chat.text, x, chat.h.y - 205, w, 110, app.look, true);
+      }
       ctx.restore();
     },
     down(id, x, y) {
       if (finger !== null) return;
       const p = toMap(x, y);
       sound.tap();
+      const friend = hiders.find((h) => Math.abs(p.x - h.x) < 42 && p.y > h.y - 88 && p.y < h.y + 14);
+      if (friend) return void meet(friend);
       const place = places.find((k) => p.x > k.x - 10 && p.x < k.x + k.w + 10 && p.y > k.y - k.h - 50 && p.y < k.y + 45);
       if (place) return void aim({ place });
       if (!driving && Math.abs(p.x - car.x) < 90 && Math.abs(p.y - car.y + 20) < 70) return void aim({ car: true });
@@ -240,8 +279,25 @@ export function start(app) {
       finger = null;
       if (!me.path.length) arrive();
     },
-    test: { me, car, aim, places, get driving() { return driving; }, get goal() { return goal; }, toScreen: (p) => ({ x: (p.x - cam.x) * S + app.W / 2, y: (p.y - cam.y) * S + app.area.y + app.area.h / 2 }) },
+    test: { hiders, meet, me, car, aim, places, get driving() { return driving; }, get goal() { return goal; }, toScreen: (p) => ({ x: (p.x - cam.x) * S + app.W / 2, y: (p.y - cam.y) * S + app.area.y + app.area.h / 2 }) },
   };
+}
+
+function drawHider(ctx, h, look) {
+  if (h.on === 'lily') {
+    ctx.fillStyle = '#54b95c';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.ellipse(h.x, h.y, 46, 17, 0, 0.5, 6.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  h.s.draw(ctx, look);
+  if (h.on === 'water') { // paddling, with its feet under
+    ctx.fillStyle = '#7fd0ff';
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 3, 44, 15, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y - 6, 40, 9, 0, 0.2, 2.9); ctx.stroke();
+  }
 }
 
 function ground(ctx, a, b) {

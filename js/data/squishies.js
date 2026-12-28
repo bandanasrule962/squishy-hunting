@@ -1,7 +1,7 @@
 // Families and squishy designs.
 //
-// PLACEHOLDER ART: these squishies are simple shapes drawn in code. They are
-// stand-ins until there are real hand-made drawings to use.
+// The ones in this file are PLACEHOLDER ART: simple shapes drawn in code. The Doodle Pals
+// are real hand-made drawings, and they're in drawings.js.
 //
 // Design ids are PERMANENT. Never rename or reuse one: saved collections and
 // trades will depend on them. Names and colours are free to change.
@@ -9,7 +9,10 @@
 // Shapes use a small grid: x goes from -1 (left) to 1 (right), and y goes from
 // -1 (top) to 1 (the shelf). Points are joined with smooth curves.
 
+import { drawings } from './drawings.js';
+
 export const families = {
+  doodles: { name: 'Doodle Pals', texture: 'marshmallow' },
   blobs: { name: 'Wobbly Blobs', texture: 'gooey' },
   kitties: { name: 'Chill Kitties', texture: 'foam' },
   doggos: { name: 'Disco Doggos', texture: 'jelly' },
@@ -328,6 +331,7 @@ export const designs = [
     const first = originals.find((d) => d.id === of);
     return { ...first, ...rest, colors: { ...first.colors, ...colors } };
   }),
+  ...drawings,
 ];
 
 // Squish faces. `bits` are the little things that float up.

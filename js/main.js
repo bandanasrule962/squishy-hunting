@@ -2,6 +2,7 @@
 // Each game lives in js/games/ and is started by name.
 
 import { games, coinsFor } from './data/games.js';
+import { drawingsReady } from './data/drawings.js';
 import { pickLook } from './looks.js';
 import { Bits } from './bits.js';
 import { icons } from './icons.js';
@@ -362,7 +363,7 @@ document.querySelector('meta[name=theme-color]').content = look.css.theme;
 if (navigator.standalone === false) $('note').textContent = 'Tap Share, then Add to Home Screen, so your coins stay in one place.';
 showMute();
 go('title');
-save.load().then(() => {
+Promise.all([save.load(), drawingsReady()]).then(() => {
   showCoins();
   $('play').disabled = $('who').disabled = false;
   const name = save.players().find((p) => p.slot === save.current())?.name;

@@ -162,6 +162,9 @@ export function setLevel(game, n) {
   write();
 }
 
+// Coins for something that isn't a mini game.
+export function gift(amount) { purse().in += amount; write(); }
+
 export const found = (thing) => Boolean(state.found[thing]);
 export function find(thing) {
   if (state.found[thing]) return;

@@ -8,7 +8,7 @@ import hashlib, json, pathlib, re
 
 root = pathlib.Path(__file__).resolve().parent.parent
 wanted = [root / 'index.html', root / 'manifest.webmanifest']
-for folder, kinds in (('css', ('.css',)), ('js', ('.js',)), ('icons', ('.png',))):
+for folder, kinds in (('css', ('.css',)), ('js', ('.js',)), ('icons', ('.png',)), ('art', ('.webp',))):
     wanted += sorted(p for p in (root / folder).rglob('*') if p.suffix in kinds)
 digest = hashlib.sha256()
 for path in wanted:

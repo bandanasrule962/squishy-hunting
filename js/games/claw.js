@@ -1,7 +1,11 @@
 // Claw machine: slide to steer, grab a squishy, carry it to the chute.
 import { playDesigns } from '../designs.js';
 import { Squishy } from '../squishy.js';
-import { shuffle, clamp } from '../util.js';
+import { shuffle, clamp, pick } from '../util.js';
+import { designOf } from '../designs.js';
+import { clawKeeper } from '../data/cast.js';
+import { Hands } from '../hands.js';
+import { drawBubble } from '../worker.js';
 
 const TRIES = 4;
 const SQUISHIES = 5;
@@ -19,6 +23,17 @@ export function start(app) {
   let wait = 0;
   const claw = { x: 0.6, to: 0.6, y: 0, swing: 0, swingV: 0, closed: 0, held: null, grip: 0, slipAt: 0 };
 
+  // The duck who looks after the machine. It cheers you on, and you can squeeze it.
+  const hands = new Hands(app, () => [keeper]);
+  const keeper = new Squishy(designOf(clawKeeper.design), { events: hands.events() });
+  let speech = '', speechFor = 0, bubble = null;
+  function quack(text) {
+    speech = text;
+    speechFor = 2.6;
+    keeper.kick(0.4);
+    sound.chatter(8);
+  }
+
   function newGame() {
     toys = shuffle(playDesigns()).slice(0, SQUISHIES).map((d, i) => ({
       s: new Squishy(d), x: 0.36 + i * 0.137 + (Math.random() - 0.5) * 0.03, y: 0, v: 0, state: 'floor',
@@ -34,11 +49,26 @@ export function start(app) {
 
   function layout() {
     const { area } = app;
-    const w = Math.min(area.w - 28, area.h * 0.92, 720);
-    const h = Math.min(area.h - 8, w * 1.22);
-    const x = (area.w - w) / 2, y = area.y + (area.h - h) / 2;
+    let w = Math.min(area.w - 28, area.h * 0.92, 720), h = Math.min(area.h - 8, w * 1.22);
+    let y = area.y + (area.h - h) / 2;
+    const side = (area.w - w) / 2;
+    const beside = side > 130;
+    if (!beside) { // no room at the side, so the duck stands on top
+      const tall = clamp(area.h * 0.15, 62, 120);
+      h = Math.min(h, area.h - tall - 6);
+      w = Math.min(w, h * 1.1);
+      y = area.y + tall + (area.h - tall - h) / 2;
+      const size = tall / 2.45, kx = (area.w - w) / 2 + w * 0.13;
+      keeper.place(kx, y + 3, size);
+      bubble = { x: kx + size * 1.25, y: y - tall * 0.95, w: area.w - kx - size * 1.25 - 14, h: tall * 0.8 };
+    } else {
+      const size = Math.min(side * 0.36, area.h * 0.17), ground = area.y + area.h * 0.94;
+      keeper.place(side * 0.5, ground, size);
+      bubble = { x: 14, y: ground - size * 2.5 - area.h * 0.3, w: side - 24, h: area.h * 0.27, down: true };
+    }
+    const x = (area.w - w) / 2;
     box = { x, y, w, h, top: y + h * 0.13, floor: y + h * 0.8, chute: 0.23, toy: Math.min(w * 0.07, h * 0.085) };
-    app.paintWall([]);
+    app.paintWall(beside ? [{ x: keeper.x - keeper.size * 1.15, y: keeper.ground, w: keeper.size * 2.3, t: keeper.size * 0.16 }] : []);
     placeToys();
   }
 
@@ -107,6 +137,7 @@ export function start(app) {
     over = true;
     const earned = app.pay('claw', prizes.length / 3);
     if (prizes.length) app.party();
+    quack(clawKeeper.end);
     app.say(prizes.length ? `You won ${prizes.length}! ${earned} coins!` : `So close! ${earned} coins for trying!`);
     app.button('Play again', 'again', 'glow', newGame);
   }
@@ -142,6 +173,7 @@ export function start(app) {
           claw.slipAt = -1;
           hint();
           if (tries) app.say(slipped ? 'It slipped! Aim for the middle.' : 'Missed! Line it up with the dots.');
+          quack(pick(clawKeeper.miss));
         } else hint();
       }
     }
@@ -167,6 +199,8 @@ export function start(app) {
           sound.win();
           app.bits.coins(toX(0.12), box.floor, 5);
           app.say('You got one!');
+          keeper.cheer = 1.4;
+          quack(pick(clawKeeper.win));
         }
       }
     }
@@ -302,22 +336,32 @@ export function start(app) {
 
   const steer = (x) => { if (phase === 'steer' || phase === 'carry') claw.to = clamp((x - box.x) / box.w, 0.12, 0.93); };
   newGame();
+  quack(clawKeeper.hello);
 
   return {
     layout,
-    squishies: () => [...toys.map((t) => t.s), ...prizes],
+    squishies: () => [keeper, ...toys.map((t) => t.s), ...prizes],
     update(dt) {
       clock += dt;
       if (!dt) return;
+      speechFor -= dt;
       if (wait > 0 && phase === 'steer') wait -= dt;
       moveClaw(dt);
       moveToys(dt);
       placeToys();
       if (wait <= 0) endOfTry();
     },
-    draw,
-    down: (id, x) => steer(x),
-    move: (id, x) => steer(x),
-    test: { grab, letGo, claw, get toys() { return toys; }, get prizes() { return prizes; }, get phase() { return phase; }, get over() { return over; }, get tries() { return tries; }, get box() { return box; } },
+    draw(ctx) {
+      draw(ctx);
+      keeper.draw(ctx, look);
+      if (speechFor > 0) drawBubble(ctx, speech, bubble.x, bubble.y, bubble.w, bubble.h, look, bubble.down);
+    },
+    down(id, x, y) {
+      if (hands.down(id, x, y)) return quack(pick(clawKeeper.poke));
+      return steer(x);
+    },
+    move: (id, x, y) => (hands.held.has(id) ? hands.move(id, x, y) : steer(x)),
+    up: (id) => hands.up(id),
+    test: { keeper, grab, letGo, claw, get toys() { return toys; }, get prizes() { return prizes; }, get phase() { return phase; }, get over() { return over; }, get tries() { return tries; }, get box() { return box; } },
   };
 }
